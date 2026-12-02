@@ -1,0 +1,610 @@
+﻿@page "{id:long}"
+@model ERPSEI.Areas.ERP.Pages.TalentoHumano.DetalleSolicitudModel
+@using ERPSEI.Data.Entities.TalentoHumano
+
+@{
+    ViewData["Title"] = "Detalle de solicitud | Talento Humano";
+}
+
+<style>
+    .th-detalle .th-heading {
+        color: #24166f;
+        font-weight: 700;
+    }
+
+    .th-detalle .th-card {
+        border: 1px solid #e5e9f1;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 3px 12px rgba(20,30,70,.035);
+    }
+
+    .th-detalle .th-card-header {
+        background: #fff;
+        border-bottom: 1px solid #e5e9f1;
+        padding: 18px 20px;
+    }
+
+    .th-detalle .th-card-body {
+        padding: 20px;
+    }
+
+    .th-detalle .th-label {
+        font-size: .8rem;
+        color: #697386;
+        margin-bottom: 4px;
+    }
+
+    .th-detalle .th-value {
+        color: #26324a;
+        font-weight: 600;
+    }
+
+    /* Texto multilinea alineado a la izquierda.
+           Conserva saltos de línea sin espacios de Razor. */
+
+    .th-detalle .th-valor-multilinea {
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        word-break: normal;
+        font-weight: 400;
+        color: #26324a;
+        margin: 0;
+        padding: 0;
+        text-align: left;
+    }
+
+    .th-detalle .th-timeline {
+        border-left: 2px solid #e5e9f1;
+        margin-left: 7px;
+        padding-left: 22px;
+    }
+
+    .th-detalle .th-timeline-item {
+        position: relative;
+        padding-bottom: 24px;
+    }
+
+        .th-detalle .th-timeline-item:last-child {
+            padding-bottom: 0;
+        }
+
+        .th-detalle .th-timeline-item::before {
+            content: "";
+            position: absolute;
+            left: -29px;
+            top: 5px;
+            width: 12px;
+            height: 12px;
+            background: #1468f3;
+            border: 3px solid #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 0 2px #dce6ff;
+        }
+</style>
+
+<div class="container-fluid py-4 th-detalle">
+
+    <!-- ============================================
+         MENSAJE DE CONFIRMACIÓN
+    ============================================= -->
+    @if (TempData["TH_SolicitudCreada"] is string mensaje)
+    {
+        <div class="alert alert-success alert-dismissible fade show"
+             role="alert">
+
+            <strong>Solicitud enviada.</strong>
+            @mensaje
+
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="alert"
+                    aria-label="Cerrar">
+            </button>
+
+        </div>
+    }
+
+    <!-- ============================================
+         ENCABEZADO
+    ============================================= -->
+
+    <div class="d-flex flex-wrap justify-content-between
+        align-items-start gap-3 mb-4">
+
+        <div>
+
+            <a asp-area="ERP"
+                   asp-page="/TalentoHumano/MisSolicitudes"
+                   class="btn btn-outline-secondary btn-sm mb-3">
+                Volver a Mis Solicitudes
+            </a>
+
+            <h2 class="th-heading mb-1">
+                Detalle de solicitud
+            </h2>
+
+            <p class="text-muted mb-0">
+                Talento Humano · Seguimiento de trámite
+            </p>
+
+        </div>
+
+        <span class="badge @Model.ClaseEstatus px-3 py-2">
+            @Model.NombreEstatus
+        </span>
+
+    </div>
+
+    <!-- ============================================
+         INFORMACIÓN GENERAL
+    ============================================= -->
+
+    <div class="card th-card mb-4">
+
+        <div class="th-card-body">
+
+            <div class="row g-4">
+
+                <div class="col-12 col-lg-6">
+
+                    <div class="th-label">
+                        Folio de seguimiento
+                    </div>
+
+                    <h4 class="th-heading mb-0">
+                        @Model.Solicitud.Folio
+                    </h4>
+
+                </div>
+
+                <div class="col-12 col-lg-6">
+
+                    <div class="th-label">
+                        Tipo de trámite
+                    </div>
+
+                    <div class="th-value">
+                        @Model.NombreTramite
+                    </div>
+
+                </div>
+
+                <div class="col-12 col-md-6">
+
+                    <div class="th-label">
+                        Solicitante
+                    </div>
+
+                    <div class="th-value">
+                        @Model.Solicitud.NombreSolicitante
+                    </div>
+
+                </div>
+
+                <div class="col-12 col-md-6">
+
+                    <div class="th-label">
+                        Fecha de envío · Ciudad de México
+                    </div>
+
+                    <div class="th-value">
+                        @Model.FormatearFecha(Model.Solicitud.FechaEnvioUtc)
+                    </div>
+
+                </div>
+
+                @if (Model.Solicitud.FechaInicioAtencionUtc.HasValue)
+                {
+                    <div class="col-12 col-md-6">
+
+                        <div class="th-label">
+                            Inicio de atención · México
+                        </div>
+
+                        <div class="th-value">
+                            @Model.FormatearFecha(Model.Solicitud.FechaInicioAtencionUtc)
+                        </div>
+
+                    </div>
+                }
+
+                @if (Model.Solicitud.FechaRespuestaUtc.HasValue)
+                {
+                    <div class="col-12 col-md-6">
+
+                        <div class="th-label">
+                            Fecha de respuesta · México
+                        </div>
+
+                        <div class="th-value">
+                            @Model.FormatearFecha(Model.Solicitud.FechaRespuestaUtc)
+                        </div>
+
+                    </div>
+                }
+
+                @if (Model.Solicitud.FechaCierreUtc.HasValue)
+                {
+                    <div class="col-12 col-md-6">
+
+                        <div class="th-label">
+                            Fecha de cierre · México
+                        </div>
+
+                        <div class="th-value">
+                            @Model.FormatearFecha(Model.Solicitud.FechaCierreUtc)
+                        </div>
+
+                    </div>
+                }
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- ============================================
+         DATOS CAPTURADOS
+    ============================================= -->
+
+    <div class="card th-card mb-4">
+
+        <div class="th-card-header">
+
+            <h5 class="th-heading mb-1">
+                Información del trámite
+            </h5>
+
+            <small class="text-muted">
+                Datos proporcionados al registrar la solicitud.
+            </small>
+
+        </div>
+
+        <div class="th-card-body">
+
+            @if (Model.Detalle == null)
+            {
+                <div class="alert alert-light border mb-0">
+                    Esta solicitud se registró antes de habilitar
+                    los formularios específicos.
+                    No tiene información adicional de captura.
+                </div>
+            }
+            else
+            {
+                <div class="row g-3">
+
+                    <!-- CONSTANCIA LABORAL -->
+                    @if (Model.Solicitud.Tipo ==
+                                            TipoSolicitudTH.ConstanciaLaboral)
+                    {
+                        <div class="col-12">
+
+                            <div class="th-label">
+                                Propósito de la constancia
+                            </div>
+
+                            <div class="th-valor-multilinea">@Model.Detalle.Proposito</div>
+
+                        </div>
+                    }
+
+                    <!-- NÓMINA Y CFDI -->
+                    @if (Model.Solicitud.Tipo ==
+                                                TipoSolicitudTH.DesgloseNomina ||
+                                             Model.Solicitud.Tipo ==
+                                                TipoSolicitudTH.ComprobanteNominaCFDI)
+                    {
+                        <div class="col-12 col-md-6">
+
+                            <div class="th-label">
+                                Mes solicitado
+                            </div>
+
+                            <div class="th-value">
+                                @Model.Detalle.Mes
+                            </div>
+
+                        </div>
+
+                        <div class="col-12 col-md-6">
+
+                            <div class="th-label">
+                                Año solicitado
+                            </div>
+
+                            <div class="th-value">
+                                @Model.Detalle.Anio
+                            </div>
+
+                        </div>
+                    }
+
+                    <!-- VACACIONES -->
+                    @if (Model.Solicitud.Tipo ==
+                                            TipoSolicitudTH.VacacionesSaldo)
+                    {
+                        <div class="col-12">
+
+                            <div class="th-label">
+                                Tipo de consulta
+                            </div>
+
+                            <div class="th-value">
+                                @Model.Detalle.TipoConsulta
+                            </div>
+
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(
+                            Model.Detalle.Observaciones))
+                        {
+                            <div class="col-12">
+
+                                <div class="th-label">
+                                    Observaciones
+                                </div>
+
+                                <div class="th-valor-multilinea">@Model.Detalle.Observaciones</div>
+
+                            </div>
+                        }
+                    }
+
+                    <!-- PRÉSTAMO Y FONDO DE AHORRO -->
+                    @if (Model.Solicitud.Tipo ==
+                                                TipoSolicitudTH.Prestamo ||
+                                             Model.Solicitud.Tipo ==
+                                                TipoSolicitudTH.AnticipoFondoAhorro)
+                    {
+                        <div class="col-12 col-md-6">
+
+                            <div class="th-label">
+                                Monto solicitado
+                            </div>
+
+                            <div class="th-value">
+                                @Model.Detalle.MontoSolicitado?.ToString("C2", new System.Globalization.CultureInfo("es-MX")) MXN
+                            </div>
+
+                        </div>
+
+                        <div class="col-12">
+
+                            <div class="th-label">
+                                Motivo de la solicitud
+                            </div>
+
+                            <div class="th-valor-multilinea">@Model.Detalle.Motivo</div>
+
+                        </div>
+                    }
+
+                    <!-- CRÉDITO INFONAVIT -->
+                    @if (Model.Solicitud.Tipo ==
+                                            TipoSolicitudTH.CreditoInfonavit)
+                    {
+                        <div class="col-12">
+
+                            <div class="th-label">
+                                Tipo de gestión
+                            </div>
+
+                            <div class="th-value">
+                                @Model.Detalle.TipoGestion
+                            </div>
+
+                        </div>
+
+                        <div class="col-12">
+
+                            <div class="th-label">
+                                Descripción
+                            </div>
+
+                            <div class="th-valor-multilinea">@Model.Detalle.Descripcion</div>
+
+                        </div>
+                    }
+
+                    <div class="col-12">
+
+                        <div class="th-label">
+                            Fecha de registro · México
+                        </div>
+
+                        <div class="text-muted small">
+                            @Model.FormatearFecha(Model.Detalle.FechaRegistroUtc)
+                        </div>
+
+                    </div>
+
+                </div>
+            }
+
+        </div>
+
+    </div>
+
+    <!-- ============================================
+         HISTORIAL DE SEGUIMIENTO
+    ============================================= -->
+
+    <div class="card th-card mb-4">
+
+        <div class="th-card-header">
+
+            <h5 class="th-heading mb-1">
+                Historial de seguimiento
+            </h5>
+
+            <small class="text-muted">
+                Movimientos registrados para esta solicitud.
+            </small>
+
+        </div>
+
+        <div class="th-card-body">
+
+            @if (Model.Historial.Count == 0)
+            {
+                <p class="text-muted mb-0">
+                    Todavía no existen movimientos registrados.
+                </p>
+            }
+            else
+            {
+                <div class="th-timeline">
+
+                    @foreach (var movimiento in Model.Historial)
+                    {
+                        <div class="th-timeline-item">
+
+                            <div class="d-flex flex-wrap
+                                justify-content-between
+                                align-items-start gap-2">
+
+                                <div>
+
+                                    <div class="th-heading">
+                                        @movimiento.Accion
+                                    </div>
+
+                                    @if (movimiento.EstatusNuevo.HasValue)
+                                    {
+                                        <div class="small text-muted mt-1">
+                                            Nuevo estatus:
+                                            <strong>
+                                                @Model.NombreEstatusMovimiento(movimiento.EstatusNuevo.Value)
+                                            </strong>
+                                        </div>
+                                    }
+
+                                    <div class="small text-muted mt-1">
+                                        @(movimiento.EjecutadoPorSistema
+                                            ? "Movimiento registrado por el sistema"
+                                            : "Movimiento registrado por un usuario autorizado")
+                                    </div>
+
+                                </div>
+
+                                <small class="text-muted text-nowrap">
+                                    @Model.FormatearFecha(movimiento.FechaHoraUtc)
+                                </small>
+
+                            </div>
+
+                        </div>
+                    }
+
+                </div>
+            }
+
+        </div>
+
+    </div>
+
+    <!-- ============================================
+         RESPUESTAS FINALES
+    ============================================= -->
+
+    <div class="card th-card mb-4">
+
+        <div class="th-card-header">
+
+            <h5 class="th-heading mb-1">
+                Respuestas de Talento Humano
+            </h5>
+
+            <small class="text-muted">
+                Comunicaciones finales para el solicitante.
+            </small>
+
+        </div>
+
+        <div class="th-card-body">
+
+            @if (Model.Respuestas.Count == 0)
+            {
+                <div class="alert alert-light border mb-0">
+                    Tu solicitud todavía no tiene una respuesta final.
+                    Puedes seguir consultando sus movimientos aquí.
+                </div>
+            }
+            else
+            {
+                @foreach (var respuesta in Model.Respuestas)
+                {
+                    <div class="border rounded p-3 mb-3">
+
+                        <div class="d-flex flex-wrap
+                            justify-content-between
+                            align-items-center gap-2 mb-3">
+
+                            <strong class="th-heading">
+                                Respuesta de Talento Humano
+                            </strong>
+
+                            <small class="text-muted">
+                                @Model.FormatearFecha(respuesta.FechaRespuestaUtc)
+                            </small>
+
+                        </div>
+
+                        <div class="th-label">
+                            Tipo de respuesta
+                        </div>
+
+                        <p>
+                            @respuesta.TipoRespuesta
+                        </p>
+
+                        <div class="th-label">
+                            Información
+                        </div>
+
+                        <div class="th-valor-multilinea">@respuesta.Contenido</div>
+
+                    </div>
+                }
+            }
+
+        </div>
+
+    </div>
+
+    <!-- ============================================
+         DOCUMENTOS
+    ============================================= -->
+
+    <div class="card th-card">
+
+        <div class="th-card-header">
+
+            <h5 class="th-heading mb-1">
+                Documentos de la solicitud
+            </h5>
+
+        </div>
+
+        <div class="th-card-body">
+
+            <p class="text-muted mb-0">
+                La consulta y descarga de documentos estarán
+                disponibles cuando se integre la entrega
+                documental de Talento Humano.
+            </p>
+
+        </div>
+
+    </div>
+
+    <p class="text-muted small mt-3 mb-0">
+        Todas las fechas se muestran
+        en hora de Ciudad de México.
+    </p>
+
+</div>

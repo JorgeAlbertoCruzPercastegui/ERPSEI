@@ -12,7 +12,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace ERPSEI.Areas.ERP.Pages.TalentoHumano
 {
@@ -20,85 +19,79 @@ namespace ERPSEI.Areas.ERP.Pages.TalentoHumano
     public class MisSolicitudesModel : PageModel
     {
         private readonly ApplicationDbContext _context;
-        private readonly ISolicitudesTHService _solicitudesService;
-        private readonly ILogger<MisSolicitudesModel> _logger;
 
-        public MisSolicitudesModel(
-            ApplicationDbContext context,
-            ISolicitudesTHService solicitudesService,
-            ILogger<MisSolicitudesModel> logger)
+        public MisSolicitudesModel(ApplicationDbContext context)
         {
             _context = context;
-            _solicitudesService = solicitudesService;
-            _logger = logger;
         }
 
-        // =====================================================
-        // CATÁLOGO VISIBLE DE TRÁMITES
-        // =====================================================
+        // ================================================
+        // CATÁLOGO DE TRÁMITES
+        // ================================================
 
         public sealed record OpcionTramite(
             TipoSolicitudTH Tipo,
             string Nombre,
             string Descripcion,
-            string Icono);
+            string Icono,
+            string Grupo);
 
-        public static readonly IReadOnlyList<OpcionTramite>
-            Tramites = new List<OpcionTramite>
+        public static readonly IReadOnlyList<OpcionTramite> Tramites =
+            new List<OpcionTramite>
             {
                 new(
                     TipoSolicitudTH.ConstanciaLaboral,
                     "Constancia laboral",
-                    "Solicita una constancia de tu relación laboral.",
-                    "bi-file-earmark-text"),
+                    "Solicita tu constancia laboral.",
+                    "bi-file-earmark-text",
+                    "Documentación laboral"),
 
                 new(
                     TipoSolicitudTH.DesgloseNomina,
                     "Desglose de nómina",
-                    "Solicita información sobre el desglose de tu nómina.",
-                    "bi-receipt"),
+                    "Solicita el desglose de tu nómina.",
+                    "bi-receipt",
+                    "Nómina"),
 
                 new(
                     TipoSolicitudTH.ComprobanteNominaCFDI,
                     "Comprobante de nómina CFDI",
-                    "Solicita el comprobante fiscal de tu nómina.",
-                    "bi-file-earmark-check"),
+                    "Solicita tu comprobante fiscal.",
+                    "bi-file-earmark-check",
+                    "Nómina"),
 
                 new(
                     TipoSolicitudTH.VacacionesSaldo,
                     "Saldo de vacaciones",
-                    "Consulta o solicita la aclaración de tu saldo.",
-                    "bi-calendar-check"),
+                    "Consulta o aclara tu saldo vacacional.",
+                    "bi-calendar-check",
+                    "Vacaciones y prestaciones"),
 
                 new(
                     TipoSolicitudTH.Prestamo,
                     "Préstamo",
-                    "Envía una solicitud de préstamo para revisión.",
-                    "bi-cash-coin"),
+                    "Solicita un préstamo para revisión.",
+                    "bi-cash-coin",
+                    "Apoyos económicos"),
 
                 new(
                     TipoSolicitudTH.AnticipoFondoAhorro,
                     "Anticipo de fondo de ahorro",
-                    "Solicita la revisión de un anticipo.",
-                    "bi-wallet2"),
+                    "Solicita un anticipo de tu fondo.",
+                    "bi-wallet2",
+                    "Apoyos económicos"),
 
                 new(
                     TipoSolicitudTH.CreditoInfonavit,
                     "Crédito Infonavit",
-                    "Solicita apoyo con información de tu crédito.",
-                    "bi-house-door")
+                    "Solicita información o aclaraciones.",
+                    "bi-house-door",
+                    "Vacaciones y prestaciones")
             };
 
-        // =====================================================
-        // FORMULARIO DE CREACIÓN
-        // =====================================================
-
-        [BindProperty]
-        public TipoSolicitudTH TipoSeleccionado { get; set; }
-
-        // =====================================================
-        // FILTROS DE CONSULTA
-        // =====================================================
+        // ================================================
+        // FILTROS GET
+        // ================================================
 
         [BindProperty(SupportsGet = true)]
         public string? BuscarFolio { get; set; }
@@ -109,136 +102,114 @@ namespace ERPSEI.Areas.ERP.Pages.TalentoHumano
         [BindProperty(SupportsGet = true)]
         public EstatusSolicitudTH? EstatusFiltro { get; set; }
 
-        // =====================================================
-        // DATOS PARA LA VISTA
-        // =====================================================
+        [BindProperty(SupportsGet = true)]
+        public int Pagina { get; set; } = 1;
+
+        // ================================================
+        // PAGINACIÓN
+        // ================================================
+
+        public const int RegistrosPorPagina = 10;
+
+        public int TotalRegistros { get; private set; }
+
+        public int TotalPaginas { get; private set; }
+
+        public int RegistroInicial =>
+            TotalRegistros == 0
+                ? 0
+                : ((Pagina - 1) * RegistrosPorPagina) + 1;
+
+        public int RegistroFinal =>
+            Math.Min(
+                Pagina * RegistrosPorPagina,
+                TotalRegistros);
+
+        public bool TienePaginaAnterior => Pagina > 1;
+
+        public bool TienePaginaSiguiente =>
+            Pagina < TotalPaginas;
+
+        public int InicioPaginador =>
+            Math.Max(1, Pagina - 2);
+
+        public int FinPaginador =>
+            Math.Min(TotalPaginas, Pagina + 2);
 
         public List<THSolicitud> Solicitudes { get; private set; }
             = new();
 
-        public int TotalMostradas => Solicitudes.Count;
+        public string NombreTipo(TipoSolicitudTH tipo)
+        {
+            return Tramites
+                .FirstOrDefault(x => x.Tipo == tipo)
+                ?.Nombre ?? "Trámite";
+        }
 
-        // =====================================================
-        // GET: MIS SOLICITUDES
-        // =====================================================
+        public static string NombreEstatus(
+            EstatusSolicitudTH estatus)
+        {
+            return estatus switch
+            {
+                EstatusSolicitudTH.Enviada => "Enviada",
+                EstatusSolicitudTH.EnProceso => "En proceso",
+                EstatusSolicitudTH.Respondida => "Respondida",
+                EstatusSolicitudTH.Cerrada => "Cerrada",
+                EstatusSolicitudTH.Rechazada => "Rechazada",
+                EstatusSolicitudTH.Cancelada => "Cancelada",
+                _ => "Sin clasificar"
+            };
+        }
+
+        public static string ClaseEstatus(
+            EstatusSolicitudTH estatus)
+        {
+            return estatus switch
+            {
+                EstatusSolicitudTH.Enviada =>
+                    "th-status-enviada",
+
+                EstatusSolicitudTH.EnProceso =>
+                    "th-status-proceso",
+
+                EstatusSolicitudTH.Respondida =>
+                    "th-status-respondida",
+
+                EstatusSolicitudTH.Cerrada =>
+                    "th-status-cerrada",
+
+                EstatusSolicitudTH.Rechazada =>
+                    "th-status-rechazada",
+
+                EstatusSolicitudTH.Cancelada =>
+                    "th-status-cerrada",
+
+                _ => "th-status-cerrada"
+            };
+        }
+
+        public string FormatearFecha(DateTime fechaUtc)
+        {
+            return FechaTHHelper.Formatear(fechaUtc);
+        }
+
+        // ================================================
+        // CONSULTA DE SOLICITUDES
+        // ================================================
 
         public async Task<IActionResult> OnGetAsync(
             CancellationToken cancellationToken)
         {
-            string? usuarioId = User.FindFirstValue(
-                ClaimTypes.NameIdentifier);
+            string? usuarioId =
+                User.FindFirstValue(ClaimTypes.NameIdentifier);
 
             if (string.IsNullOrWhiteSpace(usuarioId))
             {
                 return Challenge();
             }
 
-            await CargarSolicitudesAsync(
-                usuarioId,
-                cancellationToken);
-
-            return Page();
-        }
-
-        // =====================================================
-        // POST: CREAR SOLICITUD
-        // =====================================================
-
-        public async Task<IActionResult> OnPostCrearAsync(
-            CancellationToken cancellationToken)
-        {
-            if (User.Identity?.IsAuthenticated != true)
-            {
-                return Challenge();
-            }
-
-            if (!Enum.IsDefined(
-                typeof(TipoSolicitudTH),
-                TipoSeleccionado))
-            {
-                TempData["TH_Error"] =
-                    "Selecciona un trámite válido.";
-
-                return RedirectToPage();
-            }
-
-            try
-            {
-                var solicitud =
-                    await _solicitudesService.CrearSolicitudAsync(
-                        TipoSeleccionado,
-                        User,
-                        cancellationToken);
-
-                TempData["TH_Exito"] =
-                    $"Tu solicitud {solicitud.Folio} " +
-                    "se registró correctamente.";
-
-                // Evita repetir la creación al actualizar
-                // el navegador después de enviar el formulario.
-                return RedirectToPage();
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                _logger.LogWarning(
-                    "Intento rechazado de crear solicitud TH: {Motivo}",
-                    ex.Message);
-
-                TempData["TH_Error"] =
-                    "Tu cuenta no está habilitada para " +
-                    "registrar solicitudes.";
-
-                return RedirectToPage();
-            }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(
-                    "Tipo de solicitud TH inválido: {Motivo}",
-                    ex.Message);
-
-                TempData["TH_Error"] =
-                    "El tipo de solicitud no es válido.";
-
-                return RedirectToPage();
-            }
-            catch (InvalidOperationException ex)
-            {
-                _logger.LogWarning(
-                    "Solicitud TH no registrada: {Motivo}",
-                    ex.Message);
-
-                TempData["TH_Error"] =
-                    "No fue posible registrar la solicitud. " +
-                    "Verifica que tu cuenta esté vinculada " +
-                    "a un empleado activo.";
-
-                return RedirectToPage();
-            }
-            catch (DbUpdateException ex)
-            {
-                _logger.LogError(
-                    ex,
-                    "Error de base de datos al crear solicitud TH.");
-
-                TempData["TH_Error"] =
-                    "Ocurrió un error al guardar la solicitud. " +
-                    "Intenta nuevamente más tarde.";
-
-                return RedirectToPage();
-            }
-        }
-
-        // =====================================================
-        // CONSULTA PROTEGIDA POR IDENTIDAD
-        // =====================================================
-
-        private async Task CargarSolicitudesAsync(
-            string usuarioId,
-            CancellationToken cancellationToken)
-        {
-            // Esta condición SIEMPRE se aplica.
-            // Los filtros del navegador no pueden sustituir
-            // el SolicitanteUserId de la sesión.
+            // Obligatorio: todas las consultas se limitan
+            // al propietario autenticado.
 
             IQueryable<THSolicitud> consulta =
                 _context.THSolicitudes
@@ -246,48 +217,115 @@ namespace ERPSEI.Areas.ERP.Pages.TalentoHumano
                     .Where(x =>
                         x.SolicitanteUserId == usuarioId);
 
+            // ============================================
+            // BUSCADOR DE FOLIOS
+            // ============================================
+
+            BuscarFolio = BuscarFolio?.Trim();
+
             if (!string.IsNullOrWhiteSpace(BuscarFolio))
             {
-                string folio = BuscarFolio.Trim();
-
-                // El folio tiene un máximo de 40 caracteres.
-                if (folio.Length > 40)
+                if (BuscarFolio.Length > 40)
                 {
-                    Solicitudes = new List<THSolicitud>();
-                    return;
+                    TotalRegistros = 0;
+                    TotalPaginas = 0;
+                    Pagina = 1;
+
+                    return Page();
                 }
+
+                string folio = BuscarFolio;
 
                 consulta = consulta.Where(x =>
                     x.Folio.Contains(folio));
             }
 
-            if (TipoFiltro.HasValue &&
-                Enum.IsDefined(
+            // ============================================
+            // FILTRO DE TRÁMITE
+            // ============================================
+
+            if (TipoFiltro.HasValue)
+            {
+                if (!Enum.IsDefined(
                     typeof(TipoSolicitudTH),
                     TipoFiltro.Value))
-            {
+                {
+                    return BadRequest(
+                        "El tipo de trámite no es válido.");
+                }
+
+                TipoSolicitudTH tipo = TipoFiltro.Value;
+
                 consulta = consulta.Where(x =>
-                    x.Tipo == TipoFiltro.Value);
+                    x.Tipo == tipo);
             }
 
-            if (EstatusFiltro.HasValue &&
-                Enum.IsDefined(
+            // ============================================
+            // FILTRO DE ESTATUS
+            // ============================================
+
+            if (EstatusFiltro.HasValue)
+            {
+                if (!Enum.IsDefined(
                     typeof(EstatusSolicitudTH),
                     EstatusFiltro.Value))
-            {
+                {
+                    return BadRequest(
+                        "El estatus seleccionado no es válido.");
+                }
+
+                EstatusSolicitudTH estatus =
+                    EstatusFiltro.Value;
+
                 consulta = consulta.Where(x =>
-                    x.Estatus == EstatusFiltro.Value);
+                    x.Estatus == estatus);
             }
 
-            // Límite inicial para no cargar un volumen
-            // ilimitado de información.
-            // Incorporaremos paginación en la siguiente etapa.
+            // ============================================
+            // CONTAR ANTES DE PAGINAR
+            // ============================================
+
+            TotalRegistros =
+                await consulta.CountAsync(cancellationToken);
+
+            TotalPaginas = (int)Math.Ceiling(
+                TotalRegistros / (double)RegistrosPorPagina);
+
+            // ============================================
+            // NORMALIZAR NÚMERO DE PÁGINA
+            // ============================================
+
+            if (Pagina < 1)
+            {
+                Pagina = 1;
+            }
+
+            if (TotalPaginas > 0 && Pagina > TotalPaginas)
+            {
+                Pagina = TotalPaginas;
+            }
+
+            // ============================================
+            // PAGINACIÓN REAL EN SQL SERVER
+            // ============================================
 
             Solicitudes = await consulta
                 .OrderByDescending(x => x.FechaEnvioUtc)
                 .ThenByDescending(x => x.Id)
-                .Take(100)
+                .Skip((Pagina - 1) * RegistrosPorPagina)
+                .Take(RegistrosPorPagina)
                 .ToListAsync(cancellationToken);
+
+            return Page();
+        }
+
+        // ================================================
+        // BLOQUEO DEL MÉTODO ANTIGUO DE CREACIÓN
+        // ================================================
+
+        public IActionResult OnPostCrear()
+        {
+            return NotFound();
         }
     }
 }

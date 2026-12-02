@@ -533,6 +533,11 @@ namespace ERPSEI.Data
         public DbSet<THDocumento> THDocumentos
             => Set<THDocumento>();
 
+        // Datos específicos capturados en cada trámite.
+        // Relación 1 a 0..1 con TH_Solicitudes.
+        public DbSet<THDetalleSolicitud> THDetallesSolicitudes
+            => Set<THDetalleSolicitud>();
+
 
         // =====================================================
         // RELOJ CHECADOR DIGITAL - INTRANET
@@ -625,25 +630,34 @@ namespace ERPSEI.Data
 
             var auditorias = new List<IntranetAuditoria>();
 
-            var entradas = ChangeTracker.Entries()
-            .Where(e =>
-                e.Entity != null &&
-                e.Entity is not IntranetAuditoria &&
-                e.Entity is not IntranetActividad &&
-                e.Entity is not ServiceTicketHistory &&
-                e.Entity is not THSolicitud &&
-                e.Entity is not THFolioConsecutivo &&
-                e.Entity is not THHistorialSolicitud &&
-                e.Entity is not THRespuesta &&
-                e.Entity is not THDocumento &&
 
-                !EsCambioDeRolUsuario(e) &&
-                (
-                    e.State == EntityState.Added ||
-                    e.State == EntityState.Modified ||
-                    e.State == EntityState.Deleted
-                ))
-            .ToList();
+            var entradas = ChangeTracker.Entries()
+                .Where(e =>
+                    e.Entity != null &&
+                    e.Entity is not IntranetAuditoria &&
+                    e.Entity is not IntranetActividad &&
+                    e.Entity is not ServiceTicketHistory &&
+
+                    // =========================================
+                    // TALENTO HUMANO - DATOS SENSIBLES
+                    // =========================================
+                    // Estas entidades utilizan su historial
+                    // específico y no la auditoría general.
+
+                    e.Entity is not THSolicitud &&
+                    e.Entity is not THFolioConsecutivo &&
+                    e.Entity is not THHistorialSolicitud &&
+                    e.Entity is not THRespuesta &&
+                    e.Entity is not THDocumento &&
+                    e.Entity is not THDetalleSolicitud &&
+
+                    !EsCambioDeRolUsuario(e) &&
+                    (
+                        e.State == EntityState.Added ||
+                        e.State == EntityState.Modified ||
+                        e.State == EntityState.Deleted
+                    ))
+                .ToList();
 
             if (_auditoriaContext.Modulo == "Gestión de Talento")
             {
@@ -1079,15 +1093,55 @@ namespace ERPSEI.Data
             // =====================================================
             BuildVacaciones(modelBuilder);
 
+
+
             // =====================================================
             // TALENTO HUMANO - PORTAL DE SOLICITUDES
             // =====================================================
+
+            // Configuración de las cinco tablas principales.
             TalentoHumanoModelConfiguration.Configurar(modelBuilder);
+
+
+            // =====================================================
+            // TALENTO HUMANO - IDEMPOTENCIA DE SOLICITUDES
+            // =====================================================
+
+            modelBuilder.Entity<THSolicitud>(entity =>
+            {
+                // Clave UUID generada por cada intento de envío.
+                entity.Property(x => x.ClaveIdempotencia)
+                    .HasMaxLength(36)
+                    .IsRequired(false);
+
+                // Una misma clave no puede registrarse dos veces
+                // para el mismo colaborador.
+                //
+                // Las solicitudes históricas con NULL
+                // permanecen fuera de la restricción.
+
+                entity.HasIndex(x => new
+                {
+                    x.SolicitanteUserId,
+                    x.ClaveIdempotencia
+                })
+                .IsUnique()
+                .HasFilter("[ClaveIdempotencia] IS NOT NULL")
+                .HasDatabaseName(
+                    "UX_TH_Solicitudes_Usuario_ClaveIdempotencia");
+            });
+
+            // Configuración de los detalles de cada trámite.
+            modelBuilder.ApplyConfiguration<THDetalleSolicitud>(
+                new THDetalleSolicitudConfiguration());
 
             // =====================================================
             // RELOJ CHECADOR DIGITAL
             // =====================================================
+
             RelojChecadorModelConfiguration.Configurar(modelBuilder);
+
+
 
             // =====================================================
             // AUSENCIAS
@@ -1154,6 +1208,7 @@ namespace ERPSEI.Data
             BuildAdquisicionesCotizaciones(
                 modelBuilder
             );
+
 
             modelBuilder.ApplyConfiguration(
                 new TimeUsuarioConfiguration());

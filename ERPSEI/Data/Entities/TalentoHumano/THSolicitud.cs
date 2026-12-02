@@ -66,6 +66,9 @@ namespace ERPSEI.Data.Entities.TalentoHumano
         public byte[] RowVersion { get; set; }
             = Array.Empty<byte>();
 
+        public string? ClaveIdempotencia { get; set; }
+
+
         // Relaciones
         public ICollection<THHistorialSolicitud> Historial
         { get; set; } = new List<THHistorialSolicitud>();

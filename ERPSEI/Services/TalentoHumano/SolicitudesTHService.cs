@@ -1,5 +1,6 @@
 ﻿
 using System;
+using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Data.Common;
 using System.Linq;
@@ -9,6 +10,7 @@ using System.Threading.Tasks;
 using ERPSEI.Data;
 using ERPSEI.Data.Entities.Empleados;
 using ERPSEI.Data.Entities.TalentoHumano;
+using ERPSEI.Models.TalentoHumano;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -16,6 +18,11 @@ using Microsoft.Extensions.Hosting;
 
 namespace ERPSEI.Services.TalentoHumano
 {
+    // =========================================================
+    // EXCEPCIÓN TEMPORAL PARA LAS PRUEBAS DE ROLLBACK
+    // Eliminar junto con PruebasMotor antes de producción.
+    // =========================================================
+
     internal sealed class PruebaRollbackTHException : Exception
     {
         public PruebaRollbackTHException()
@@ -41,7 +48,7 @@ namespace ERPSEI.Services.TalentoHumano
         }
 
         // =========================================================
-        // OPERACIÓN NORMAL - UTILIZADA POR LA INTRANET
+        // 1. MÉTODO ANTERIOR - SOLO PRUEBAS EN DEVELOPMENT
         // =========================================================
 
         public Task<THSolicitud> CrearSolicitudAsync(
@@ -49,16 +56,70 @@ namespace ERPSEI.Services.TalentoHumano
             ClaimsPrincipal usuario,
             CancellationToken cancellationToken = default)
         {
+            if (!_environment.IsDevelopment())
+            {
+                throw new InvalidOperationException(
+                    "La creación sin detalle está deshabilitada.");
+            }
+
             return CrearSolicitudInternaAsync(
                 tipo,
                 usuario,
-                false,
+                detalle: null,
+                provocarFalloDespuesDeGuardar: false,
                 cancellationToken);
         }
 
         // =========================================================
-        // OPERACIÓN EXCLUSIVA PARA PROBAR ROLLBACK
-        // No está expuesta en la interfaz pública del módulo.
+        // 2. NUEVO MÉTODO - CREACIÓN CON DETALLE
+        // =========================================================
+
+        public Task<THSolicitud> CrearSolicitudConDetalleAsync(
+            CapturaSolicitudTHInput captura,
+            ClaimsPrincipal usuario,
+            CancellationToken cancellationToken = default)
+        {
+            if (captura == null)
+            {
+                throw new ArgumentNullException(nameof(captura));
+            }
+
+            // Revalidación obligatoria en el servicio.
+            // No dependemos únicamente del ModelState
+            // de Razor Pages.
+
+            Validator.ValidateObject(
+                captura,
+                new ValidationContext(captura),
+                validateAllProperties: true);
+
+            if (!Enum.IsDefined(
+                typeof(TipoSolicitudTH),
+                captura.Tipo))
+            {
+                throw new ValidationException(
+                    "El trámite seleccionado no es válido.");
+            }
+
+            // Construir únicamente los campos autorizados
+            // para el trámite seleccionado.
+            // Se descartan campos ajenos que hayan sido
+            // enviados manualmente en el POST.
+
+            THDetalleSolicitud detalle =
+                ConstruirDetalle(captura);
+
+            return CrearSolicitudInternaAsync(
+                captura.Tipo,
+                usuario,
+                detalle,
+                provocarFalloDespuesDeGuardar: false,
+                cancellationToken);
+        }
+
+        // =========================================================
+        // 3. PRUEBA CONTROLADA DE ROLLBACK
+        // SOLO DEVELOPMENT
         // =========================================================
 
         internal Task<THSolicitud> CrearSolicitudParaPruebaRollbackAsync(
@@ -75,12 +136,13 @@ namespace ERPSEI.Services.TalentoHumano
             return CrearSolicitudInternaAsync(
                 tipo,
                 usuario,
-                true,
+                detalle: null,
+                provocarFalloDespuesDeGuardar: true,
                 cancellationToken);
         }
 
         // =========================================================
-        // VALIDACIONES REUTILIZABLES
+        // 4. VALIDACIONES REUTILIZABLES
         // =========================================================
 
         internal static void ValidarCuentaHabilitada(bool isBanned)
@@ -108,23 +170,118 @@ namespace ERPSEI.Services.TalentoHumano
         }
 
         // =========================================================
-        // MOTOR TRANSACCIONAL
+        // 5. CONSTRUIR DETALLE SEGÚN EL TIPO DE TRÁMITE
+        // =========================================================
+
+        private static THDetalleSolicitud ConstruirDetalle(
+            CapturaSolicitudTHInput captura)
+        {
+            var detalle = new THDetalleSolicitud();
+
+            switch (captura.Tipo)
+            {
+                // CONSTANCIA LABORAL
+                case TipoSolicitudTH.ConstanciaLaboral:
+
+                    detalle.Proposito =
+                        captura.Proposito?.Trim();
+
+                    break;
+
+                // DESGLOSE DE NÓMINA
+                case TipoSolicitudTH.DesgloseNomina:
+
+                    detalle.Mes = captura.Mes;
+                    detalle.Anio = captura.Anio;
+
+                    break;
+
+                // COMPROBANTE CFDI
+                case TipoSolicitudTH.ComprobanteNominaCFDI:
+
+                    detalle.Mes = captura.Mes;
+                    detalle.Anio = captura.Anio;
+
+                    break;
+
+                // SALDO DE VACACIONES
+                case TipoSolicitudTH.VacacionesSaldo:
+
+                    detalle.TipoConsulta =
+                        captura.TipoConsulta?.Trim();
+
+                    detalle.Observaciones =
+                        captura.Observaciones?.Trim();
+
+                    break;
+
+                // PRÉSTAMO
+                case TipoSolicitudTH.Prestamo:
+
+                    detalle.MontoSolicitado =
+                        captura.MontoSolicitado;
+
+                    detalle.Motivo =
+                        captura.Motivo?.Trim();
+
+                    break;
+
+                // ANTICIPO DE FONDO DE AHORRO
+                case TipoSolicitudTH.AnticipoFondoAhorro:
+
+                    detalle.MontoSolicitado =
+                        captura.MontoSolicitado;
+
+                    detalle.Motivo =
+                        captura.Motivo?.Trim();
+
+                    break;
+
+                // CRÉDITO INFONAVIT
+                case TipoSolicitudTH.CreditoInfonavit:
+
+                    detalle.TipoGestion =
+                        captura.TipoGestion?.Trim();
+
+                    detalle.Descripcion =
+                        captura.Descripcion?.Trim();
+
+                    break;
+
+                default:
+
+                    throw new ValidationException(
+                        "El trámite seleccionado no es válido.");
+            }
+
+            return detalle;
+        }
+
+        // =========================================================
+        // 6. MOTOR TRANSACCIONAL PRINCIPAL
         // =========================================================
 
         private async Task<THSolicitud> CrearSolicitudInternaAsync(
             TipoSolicitudTH tipo,
             ClaimsPrincipal usuario,
+            THDetalleSolicitud? detalle,
             bool provocarFalloDespuesDeGuardar,
             CancellationToken cancellationToken)
         {
-            if (provocarFalloDespuesDeGuardar &&
-                !_environment.IsDevelopment())
+            // Las operaciones de prueba, sin detalle o con
+            // fallo provocado, están prohibidas fuera
+            // de Development.
+
+            if ((detalle == null || provocarFalloDespuesDeGuardar)
+                && !_environment.IsDevelopment())
             {
                 throw new InvalidOperationException(
-                    "La prueba no está habilitada en este ambiente.");
+                    "La operación de prueba no está habilitada.");
             }
 
-            // 1. AUTENTICACIÓN
+            // =====================================================
+            // 6.1. AUTENTICACIÓN
+            // =====================================================
 
             if (usuario?.Identity?.IsAuthenticated != true)
             {
@@ -141,7 +298,9 @@ namespace ERPSEI.Services.TalentoHumano
                     "No se pudo identificar al usuario.");
             }
 
-            // 2. TIPO DE SOLICITUD
+            // =====================================================
+            // 6.2. VALIDACIÓN DE TRÁMITE
+            // =====================================================
 
             if (!Enum.IsDefined(typeof(TipoSolicitudTH), tipo))
             {
@@ -153,7 +312,9 @@ namespace ERPSEI.Services.TalentoHumano
             var definicion =
                 CatalogoSolicitudesTH.ObtenerPorTipo(tipo);
 
-            // 3. CUENTA DEL USUARIO
+            // =====================================================
+            // 6.3. VALIDACIÓN DE CUENTA
+            // =====================================================
 
             var cuenta = await _context.Users
                 .AsNoTracking()
@@ -174,7 +335,9 @@ namespace ERPSEI.Services.TalentoHumano
 
             ValidarCuentaHabilitada(cuenta.IsBanned);
 
-            // 4. EMPLEADO VINCULADO
+            // =====================================================
+            // 6.4. VALIDACIÓN DE EMPLEADO
+            // =====================================================
 
             Empleado? empleado;
 
@@ -217,7 +380,9 @@ namespace ERPSEI.Services.TalentoHumano
                     "La vinculación del empleado es inconsistente.");
             }
 
-            // 5. NOMBRE DEL SOLICITANTE
+            // =====================================================
+            // 6.5. NOMBRE DEL SOLICITANTE
+            // =====================================================
 
             string nombreCompleto = empleado.NombreCompleto;
 
@@ -239,7 +404,9 @@ namespace ERPSEI.Services.TalentoHumano
                     "El empleado no tiene un nombre válido.");
             }
 
-            // 6. FECHA Y AÑO DEL FOLIO
+            // =====================================================
+            // 6.6. FECHA Y AÑO DEL FOLIO
+            // =====================================================
 
             DateTime ahoraUtc = DateTime.UtcNow;
 
@@ -250,14 +417,18 @@ namespace ERPSEI.Services.TalentoHumano
 
             int anio = ahoraMexico.Year;
 
-            // 7. INICIAR TRANSACCIÓN
+            // =====================================================
+            // 6.7. INICIAR TRANSACCIÓN SQL SERVER
+            // =====================================================
 
             await using var transaccion =
                 await _context.Database.BeginTransactionAsync(
                     IsolationLevel.ReadCommitted,
                     cancellationToken);
 
-            // 8. BLOQUEAR CONSECUTIVO POR TIPO Y AÑO
+            // =====================================================
+            // 6.8. BLOQUEAR CONSECUTIVO POR TIPO Y AÑO
+            // =====================================================
 
             await AdquirirBloqueoConsecutivoAsync(
                 tipo,
@@ -265,7 +436,9 @@ namespace ERPSEI.Services.TalentoHumano
                 transaccion,
                 cancellationToken);
 
-            // 9. OBTENER SIGUIENTE CONSECUTIVO
+            // =====================================================
+            // 6.9. RESERVAR CONSECUTIVO
+            // =====================================================
 
             var registro = await _context.THFolioConsecutivos
                 .SingleOrDefaultAsync(
@@ -302,7 +475,9 @@ namespace ERPSEI.Services.TalentoHumano
                 registro.FechaActualizacionUtc = ahoraUtc;
             }
 
-            // 10. GENERAR FOLIO
+            // =====================================================
+            // 6.10. GENERAR FOLIO
+            // =====================================================
 
             string folio =
                 $"SOL-{definicion.CodigoFolio}-{anio}-{siguiente:D4}";
@@ -313,7 +488,9 @@ namespace ERPSEI.Services.TalentoHumano
                     "El folio supera la longitud permitida.");
             }
 
-            // 11. CREAR SOLICITUD
+            // =====================================================
+            // 6.11. CREAR SOLICITUD
+            // =====================================================
 
             var solicitud = new THSolicitud
             {
@@ -324,7 +501,11 @@ namespace ERPSEI.Services.TalentoHumano
                 EmpleadoId = empleado.Id,
                 SolicitanteUserId = usuarioId,
 
+                // Pendiente: sustituir Id interno por el
+                // número real de empleado al identificar
+                // la propiedad correcta del catálogo.
                 NumeroEmpleado = empleado.Id.ToString(),
+
                 NombreSolicitante = nombreCompleto,
 
                 AreaSolicitante = null,
@@ -338,7 +519,25 @@ namespace ERPSEI.Services.TalentoHumano
 
             _context.THSolicitudes.Add(solicitud);
 
-            // 12. HISTORIAL INICIAL
+            // =====================================================
+            // 6.12. AGREGAR DETALLE DEL TRÁMITE
+            // =====================================================
+
+            if (detalle != null)
+            {
+                // Usamos la navegación Solicitud para que
+                // EF Core resuelva la clave foránea.
+                // El Id se obtiene al guardar la operación.
+
+                detalle.Solicitud = solicitud;
+                detalle.FechaRegistroUtc = ahoraUtc;
+
+                _context.THDetallesSolicitudes.Add(detalle);
+            }
+
+            // =====================================================
+            // 6.13. AGREGAR HISTORIAL INICIAL
+            // =====================================================
 
             var historial = new THHistorialSolicitud
             {
@@ -351,6 +550,8 @@ namespace ERPSEI.Services.TalentoHumano
                 EstatusAnterior = null,
                 EstatusNuevo = EstatusSolicitudTH.Enviada,
 
+                // No incluimos datos financieros ni
+                // información sensible en el comentario.
                 Comentario =
                     "Solicitud registrada en el portal de Talento Humano.",
 
@@ -361,24 +562,31 @@ namespace ERPSEI.Services.TalentoHumano
 
             _context.THHistorialSolicitudes.Add(historial);
 
-            // 13. GUARDAR LOS CAMBIOS EN LA TRANSACCIÓN
+            // =====================================================
+            // 6.14. GUARDAR DENTRO DE LA TRANSACCIÓN
+            // =====================================================
+
+            // EF Core inserta la solicitud y obtiene su Id.
+            // Después utiliza esa clave para insertar
+            // tanto el detalle como el historial.
+            //
+            // Todo se ejecuta antes del CommitAsync.
 
             await _context.SaveChangesAsync(cancellationToken);
 
-            // 14. FALLO CONTROLADO: SOLO DEVELOPMENT
-            //
-            // SaveChangesAsync ya ejecutó los INSERT/UPDATE,
-            // pero aún NO se ha ejecutado CommitAsync.
-            //
-            // Al lanzar la excepción, se dispone la transacción
-            // sin confirmar y SQL Server revierte los cambios.
+            // =====================================================
+            // 6.15. PRUEBA CONTROLADA DE ROLLBACK
+            // SOLO DEVELOPMENT
+            // =====================================================
 
             if (provocarFalloDespuesDeGuardar)
             {
                 throw new PruebaRollbackTHException();
             }
 
-            // 15. CONFIRMAR OPERACIÓN NORMAL
+            // =====================================================
+            // 6.16. CONFIRMAR TRANSACCIÓN
+            // =====================================================
 
             await transaccion.CommitAsync(cancellationToken);
 
@@ -386,7 +594,7 @@ namespace ERPSEI.Services.TalentoHumano
         }
 
         // =========================================================
-        // BLOQUEO DE CONSECUTIVOS EN SQL SERVER
+        // 7. BLOQUEO DE CONSECUTIVOS SQL SERVER
         // =========================================================
 
         private async Task AdquirirBloqueoConsecutivoAsync(
@@ -438,6 +646,10 @@ namespace ERPSEI.Services.TalentoHumano
                     $"No se pudo reservar el folio. Código: {codigo}.");
             }
         }
+
+        // =========================================================
+        // 8. ZONA HORARIA MÉXICO
+        // =========================================================
 
         private static TimeZoneInfo ObtenerZonaHorariaMexico()
         {

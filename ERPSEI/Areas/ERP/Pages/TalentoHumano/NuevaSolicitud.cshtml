@@ -1,0 +1,628 @@
+﻿@page
+@model ERPSEI.Areas.ERP.Pages.TalentoHumano.NuevaSolicitudModel
+@using ERPSEI.Data.Entities.TalentoHumano
+
+@{
+    ViewData["Title"] = "Nueva Solicitud | Talento Humano";
+}
+
+<div class="container-fluid py-4">
+
+    <!-- ENCABEZADO -->
+
+    <div class="d-flex flex-wrap justify-content-between
+        align-items-start gap-3 mb-4">
+
+        <div>
+            <a asp-area="ERP"
+                   asp-page="/TalentoHumano/MisSolicitudes"
+                   class="btn btn-outline-secondary btn-sm mb-3">
+                Volver a Mis Solicitudes
+            </a>
+
+            <h2 class="mb-1">
+                Nueva solicitud
+            </h2>
+
+            <p class="text-muted mb-0">
+                INTRANET | Captura de trámites de Talento Humano
+            </p>
+        </div>
+
+        <span class="badge bg-light text-dark border px-3 py-2">
+            Paso 2 de 3 · Captura
+        </span>
+
+    </div>
+
+    <!-- DATOS GENERALES DEL TRÁMITE -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-body">
+
+            <small class="text-muted">
+                Trámite seleccionado
+            </small>
+
+            <h4 class="mb-2">
+                @Model.NombreTramite
+            </h4>
+
+            <p class="text-muted mb-0">
+                @Model.DescripcionTramite
+            </p>
+
+        </div>
+
+    </div>
+
+    <!-- FORMULARIO -->
+
+    
+    <form method="post"
+          asp-page-handler="Revisar"
+          id="formNuevaSolicitud">
+
+        @Html.AntiForgeryToken()
+
+        <input type="hidden" asp-for="Input.Tipo" />
+
+        <div class="card shadow-sm mb-4">
+
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-1">
+                    Información de tu solicitud
+                </h5>
+
+                <small class="text-muted">
+                    Completa los campos correspondientes a tu trámite.
+                </small>
+            </div>
+
+            <div class="card-body">
+
+                <div asp-validation-summary="All"
+                     class="text-danger mb-3">
+                </div>
+
+                <!-- CONSTANCIA LABORAL -->
+                @if (Model.Input.Tipo == TipoSolicitudTH.ConstanciaLaboral)
+                {
+                    <div class="mb-3">
+
+                        <label asp-for="Input.Proposito"
+                               class="form-label">
+                            Propósito de la constancia *
+                        </label>
+
+                        <textarea asp-for="Input.Proposito"
+                                  class="form-control"
+                                  rows="3"
+                                  maxlength="300"
+                                  placeholder="Indica para qué necesitas la constancia"></textarea>
+
+                        <span asp-validation-for="Input.Proposito"
+                              class="text-danger small"></span>
+
+                    </div>
+                }
+
+                <!-- NÓMINA Y CFDI -->
+                @if (Model.EsNomina)
+                {
+                    <div class="row g-3">
+
+                        <div class="col-12 col-md-6">
+
+                            <label asp-for="Input.Mes"
+                                   class="form-label">
+                                Mes solicitado *
+                            </label>
+
+                            <select asp-for="Input.Mes"
+                                    class="form-select">
+
+                                <option value="">Seleccionar mes</option>
+
+                                <option value="1">Enero</option>
+                                <option value="2">Febrero</option>
+                                <option value="3">Marzo</option>
+                                <option value="4">Abril</option>
+                                <option value="5">Mayo</option>
+                                <option value="6">Junio</option>
+                                <option value="7">Julio</option>
+                                <option value="8">Agosto</option>
+                                <option value="9">Septiembre</option>
+                                <option value="10">Octubre</option>
+                                <option value="11">Noviembre</option>
+                                <option value="12">Diciembre</option>
+
+                            </select>
+
+                            <span asp-validation-for="Input.Mes"
+                                  class="text-danger small"></span>
+
+                        </div>
+
+                        <div class="col-12 col-md-6">
+
+                            <label asp-for="Input.Anio"
+                                   class="form-label">
+                                Año solicitado *
+                            </label>
+
+                            <input asp-for="Input.Anio"
+                                   type="number"
+                                   min="2020"
+                                   max="2100"
+                                   step="1"
+                                   class="form-control"
+                                   placeholder="Ej. 2026" />
+
+                            <span asp-validation-for="Input.Anio"
+                                  class="text-danger small"></span>
+
+                        </div>
+
+                    </div>
+                }
+
+                <!-- SALDO DE VACACIONES -->
+                @if (Model.Input.Tipo == TipoSolicitudTH.VacacionesSaldo)
+                {
+                    <div class="mb-3">
+
+                        <label asp-for="Input.TipoConsulta"
+                               class="form-label">
+                            Tipo de consulta *
+                        </label>
+
+                        <select asp-for="Input.TipoConsulta"
+                                class="form-select">
+
+                            <option value="">
+                                Seleccionar consulta
+                            </option>
+
+                            <option value="Consulta de saldo">
+                                Consulta de saldo
+                            </option>
+
+                            <option value="Aclaración de saldo">
+                                Aclaración de saldo
+                            </option>
+
+                            <option value="Consulta de días vencidos">
+                                Consulta de días vencidos
+                            </option>
+
+                        </select>
+
+                        <span asp-validation-for="Input.TipoConsulta"
+                              class="text-danger small"></span>
+
+                    </div>
+
+                    <div class="mb-3">
+
+                        <label asp-for="Input.Observaciones"
+                               class="form-label">
+                            Observaciones
+                        </label>
+
+                        <textarea asp-for="Input.Observaciones"
+                                  class="form-control"
+                                  rows="4"
+                                  maxlength="1000"
+                                  placeholder="Información adicional (opcional)"></textarea>
+
+                        <span asp-validation-for="Input.Observaciones"
+                              class="text-danger small"></span>
+
+                    </div>
+                }
+
+                <!-- PRÉSTAMOS Y FONDO DE AHORRO -->
+                @if (Model.EsSolicitudEconomica)
+                {
+                    <div class="mb-3">
+
+                        <label asp-for="Input.MontoSolicitado"
+                               class="form-label">
+                            Monto solicitado (MXN) *
+                        </label>
+
+                        <input asp-for="Input.MontoSolicitado"
+                               type="number"
+                               min="0.01"
+                               max="99999999.99"
+                               step="0.01"
+                               class="form-control"
+                               placeholder="0.00" />
+
+                        <span asp-validation-for="Input.MontoSolicitado"
+                              class="text-danger small"></span>
+
+                    </div>
+
+                    <div class="mb-3">
+
+                        <label asp-for="Input.Motivo"
+                               class="form-label">
+                            Motivo de la solicitud *
+                        </label>
+
+                        <textarea asp-for="Input.Motivo"
+                                  class="form-control"
+                                  rows="4"
+                                  maxlength="500"
+                                  placeholder="Describe el motivo"></textarea>
+
+                        <span asp-validation-for="Input.Motivo"
+                              class="text-danger small"></span>
+
+                    </div>
+
+                    <div class="alert alert-light border">
+                        El registro de este trámite no implica
+                        su autorización. Talento Humano deberá
+                        revisar la solicitud.
+                    </div>
+                }
+
+                <!-- CRÉDITO INFONAVIT -->
+                @if (Model.Input.Tipo == TipoSolicitudTH.CreditoInfonavit)
+                {
+                    <div class="mb-3">
+
+                        <label asp-for="Input.TipoGestion"
+                               class="form-label">
+                            Tipo de gestión *
+                        </label>
+
+                        <select asp-for="Input.TipoGestion"
+                                class="form-select">
+
+                            <option value="">
+                                Seleccionar gestión
+                            </option>
+
+                            <option value="Consulta general">
+                                Consulta general
+                            </option>
+
+                            <option value="Aclaración de descuento">
+                                Aclaración de descuento
+                            </option>
+
+                            <option value="Constancia o documento">
+                                Constancia o documento
+                            </option>
+
+                            <option value="Otra gestión">
+                                Otra gestión
+                            </option>
+
+                        </select>
+
+                        <span asp-validation-for="Input.TipoGestion"
+                              class="text-danger small"></span>
+
+                    </div>
+
+                    <div class="mb-3">
+
+                        <label asp-for="Input.Descripcion"
+                               class="form-label">
+                            Descripción de la solicitud *
+                        </label>
+
+                        <textarea asp-for="Input.Descripcion"
+                                  class="form-control"
+                                  rows="4"
+                                  maxlength="1000"
+                                  placeholder="Describe lo que necesitas"></textarea>
+
+                        <span asp-validation-for="Input.Descripcion"
+                              class="text-danger small"></span>
+
+                    </div>
+                }
+
+                <div class="small text-muted mt-3">
+                    * Campos obligatorios.
+                </div>
+
+            </div>
+
+            <!-- ACCIONES -->
+
+            <div class="card-footer bg-white py-3">
+
+                <div class="d-flex flex-wrap
+                    justify-content-between gap-2">
+
+                    <a asp-area="ERP"
+                           asp-page="/TalentoHumano/MisSolicitudes"
+                           class="btn btn-outline-secondary">
+                        Cancelar
+                    </a>
+
+                    <button type="submit"
+                            class="btn btn-primary">
+                        Revisar información
+                    </button>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- RESUMEN PREVIO AL ENVÍO -->
+        @if (Model.MostrarResumen)
+        {
+            <div class="card shadow-sm border-primary mb-4"
+                 id="resumenSolicitud">
+
+                <div class="card-header bg-white py-3">
+
+                    <h5 class="mb-1">
+                        Confirmación de datos
+                    </h5>
+
+                    <small class="text-muted">
+                        Revisa la información antes de registrar
+                        tu solicitud.
+                    </small>
+
+                </div>
+
+                <div class="card-body">
+
+                    <div class="mb-3">
+                        <small class="text-muted">
+                            Trámite
+                        </small>
+
+                        <div class="fw-semibold">
+                            @Model.NombreTramite
+                        </div>
+                    </div>
+
+                    @if (Model.Input.Tipo == TipoSolicitudTH.ConstanciaLaboral)
+                    {
+                        <p>
+                            <strong>Propósito:</strong>
+                            @Model.Input.Proposito
+                        </p>
+                    }
+
+                    @if (Model.EsNomina)
+                    {
+                        <p>
+                            <strong>Periodo:</strong>
+                            @Model.Input.Mes / @Model.Input.Anio
+                        </p>
+                    }
+
+                    @if (Model.Input.Tipo == TipoSolicitudTH.VacacionesSaldo)
+                    {
+                        <p>
+                            <strong>Consulta:</strong>
+                            @Model.Input.TipoConsulta
+                        </p>
+
+                        @if (!string.IsNullOrWhiteSpace(Model.Input.Observaciones))
+                        {
+                            <div class="mb-3">
+                                <strong>Observaciones:</strong>
+                                <div style="white-space:pre-wrap;overflow-wrap:anywhere;">@Model.Input.Observaciones</div>
+                            </div>
+                        }
+                    }
+
+                    @if (Model.EsSolicitudEconomica)
+                    {
+                        <p>
+                            <strong>Monto solicitado:</strong>
+                            $@Model.Input.MontoSolicitado?.ToString("N2") MXN
+                        </p>
+
+                        <div class="mb-3">
+                            <strong>Motivo:</strong>
+                            <div style="white-space:pre-wrap;overflow-wrap:anywhere;">@Model.Input.Motivo</div>
+                        </div>
+                    }
+
+                    @if (Model.Input.Tipo == TipoSolicitudTH.CreditoInfonavit)
+                    {
+                        <p>
+                            <strong>Gestión:</strong>
+                            @Model.Input.TipoGestion
+                        </p>
+
+                        <div class="mb-3">
+                            <strong>Descripción:</strong>
+                            <div style="white-space:pre-wrap;overflow-wrap:anywhere;">@Model.Input.Descripcion</div>
+                        </div>
+                    }
+
+                    
+                    <div class="alert alert-info mb-0">
+                        Has revisado la información de tu trámite.
+                        Si los datos son correctos, presiona
+                        <strong>Confirmar y enviar solicitud</strong>
+                        para registrarlo y obtener tu folio.
+                    </div>
+
+
+                </div>
+
+                
+                <div class="card-footer bg-white py-3">
+
+                    <div class="d-flex flex-wrap
+                        justify-content-between
+                        align-items-center gap-2">
+
+                        <small class="text-muted">
+                            Al confirmar, se registrará tu trámite y
+                            se generará un folio de seguimiento.
+                        </small>
+
+                        <button type="submit"
+                                formmethod="post"
+                                formaction="@Url.Page("/TalentoHumano/NuevaSolicitud", "Confirmar", new { area = "ERP" })"
+                                class="btn btn-success"
+                                id="btnConfirmarSolicitud">
+                            Confirmar y enviar solicitud
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </div>
+        }
+
+    </form>
+
+</div>
+
+                                
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+
+        const formulario =
+            document.getElementById("formNuevaSolicitud");
+
+        const resumen =
+            document.getElementById("resumenSolicitud");
+
+        const botonConfirmar =
+            document.getElementById("btnConfirmarSolicitud");
+
+        if (!formulario) {
+            return;
+        }
+
+        let envioEnProceso = false;
+        let revisionVigente = resumen !== null;
+
+        // =============================================
+        // INVALIDAR REVISIÓN SI CAMBIAN LOS DATOS
+        // =============================================
+
+        function invalidarRevision() {
+
+            if (!revisionVigente) {
+                return;
+            }
+
+            revisionVigente = false;
+
+            if (resumen) {
+                resumen.hidden = true;
+                resumen.style.display = "none";
+            }
+
+            if (botonConfirmar) {
+                botonConfirmar.disabled = true;
+            }
+
+            mostrarAvisoRevision();
+        }
+
+        function mostrarAvisoRevision() {
+
+            if (document.getElementById(
+                "avisoRevisionTH")) {
+                return;
+            }
+
+            const aviso =
+                document.createElement("div");
+
+            aviso.id = "avisoRevisionTH";
+
+            aviso.className =
+                "alert alert-warning mt-3";
+
+            aviso.setAttribute("role", "status");
+
+            aviso.textContent =
+                "Modificaste los datos de la solicitud. " +
+                "Presiona nuevamente Revisar información " +
+                "para actualizar la confirmación.";
+
+            formulario.insertAdjacentElement(
+                "afterend",
+                aviso);
+        }
+
+        // =============================================
+        // MONITOREAR CAMPOS EDITABLES
+        // =============================================
+
+        const campos = formulario.querySelectorAll(
+            "input:not([type='hidden']):not([type='submit']), " +
+            "select, textarea"
+        );
+
+        campos.forEach(function(campo) {
+
+            campo.addEventListener(
+                "input",
+                invalidarRevision
+            );
+
+            campo.addEventListener(
+                "change",
+                invalidarRevision
+            );
+
+        });
+
+        // =============================================
+        // PROTEGER CONTRA CLICS REPETIDOS
+        // =============================================
+
+        formulario.addEventListener(
+            "submit",
+            function(evento) {
+
+                const boton = evento.submitter;
+
+                if (!boton ||
+                    boton.id !== "btnConfirmarSolicitud") {
+                    return;
+                }
+
+                if (!revisionVigente || envioEnProceso) {
+
+                    evento.preventDefault();
+                    return;
+                }
+
+                if (!formulario.checkValidity()) {
+                    return;
+                }
+
+                envioEnProceso = true;
+
+                // Deshabilitar después de que el navegador
+                // inicie el envío del formulario.
+                window.setTimeout(function() {
+
+                    boton.disabled = true;
+                    boton.textContent =
+                        "Registrando solicitud...";
+
+                }, 0);
+            }
+        );
+
+    });
+</script>

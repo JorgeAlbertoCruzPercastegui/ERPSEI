@@ -5,175 +5,417 @@
     ViewData["Title"] = "Mis Solicitudes | Talento Humano";
 }
 
-<div class="container-fluid py-4">
+<style>
+    /* ==================================================
+           PORTAL DE TALENTO HUMANO
+        ================================================== */
 
-    <!-- ENCABEZADO -->
+    .th-portal {
+        --th-primary: #24166f;
+        --th-blue: #1468f3;
+        --th-border: #e5e9f1;
+        --th-muted: #697386;
+    }
+
+        .th-portal .th-heading {
+            color: var(--th-primary);
+            font-weight: 700;
+        }
+
+        .th-portal .th-subtitle {
+            color: var(--th-muted);
+            font-size: .9rem;
+        }
+
+        .th-portal .th-panel {
+            border: 1px solid var(--th-border);
+            border-radius: 12px;
+            background: #fff;
+            overflow: hidden;
+            box-shadow: 0 3px 12px rgba(20,30,70,.035);
+        }
+
+        .th-portal .th-panel-header {
+            padding: 18px 20px;
+            border-bottom: 1px solid var(--th-border);
+        }
+
+        .th-portal .th-panel-body {
+            padding: 18px 20px;
+        }
+
+        /* ==================================================
+           CATÁLOGO DESPLEGABLE
+        ================================================== */
+
+        .th-portal .th-catalogo {
+            border: 1px solid var(--th-border);
+            border-radius: 12px;
+            background: #fff;
+            overflow: hidden;
+        }
+
+            .th-portal .th-catalogo > summary {
+                padding: 15px 18px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                list-style: none;
+                cursor: pointer;
+                user-select: none;
+            }
+
+                .th-portal .th-catalogo > summary::-webkit-details-marker {
+                    display: none;
+                }
+
+                .th-portal .th-catalogo > summary::after {
+                    content: "+";
+                    color: var(--th-primary);
+                    font-size: 23px;
+                    line-height: 1;
+                }
+
+            .th-portal .th-catalogo[open] > summary::after {
+                content: "−";
+            }
+
+        .th-portal .th-catalogo-contenido {
+            padding: 14px 16px;
+            background: #fbfcff;
+            border-top: 1px solid var(--th-border);
+        }
+
+        /* ==================================================
+           TARJETAS COMPACTAS
+        ================================================== */
+
+        .th-portal .th-tramite {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            min-height: 145px;
+            padding: 12px;
+            background: #fff;
+            border: 1px solid var(--th-border);
+            border-radius: 8px;
+            transition: border-color .2s, box-shadow .2s;
+        }
+
+            .th-portal .th-tramite:hover {
+                border-color: #a7baf4;
+                box-shadow: 0 4px 14px rgba(35,40,100,.08);
+            }
+
+        .th-portal .th-tramite-grupo {
+            display: block;
+            margin-bottom: 7px;
+            color: var(--th-muted);
+            font-size: .66rem;
+            font-weight: 700;
+            letter-spacing: .035em;
+            text-transform: uppercase;
+        }
+
+        .th-portal .th-tramite-nombre {
+            color: var(--th-primary);
+            font-size: .88rem;
+            line-height: 1.25;
+            font-weight: 700;
+            margin-bottom: 5px;
+        }
+
+        .th-portal .th-tramite-descripcion {
+            color: var(--th-muted);
+            font-size: .76rem;
+            line-height: 1.4;
+            margin-bottom: 12px;
+            flex-grow: 1;
+        }
+
+        .th-portal .th-tramite .btn {
+            padding: 6px 9px;
+            font-size: .76rem;
+            margin-top: auto;
+        }
+
+        /* ==================================================
+           TABLA
+        ================================================== */
+
+        .th-portal .th-table {
+            font-size: .89rem;
+            margin-bottom: 0;
+        }
+
+            .th-portal .th-table th {
+                background: #f7f8fc;
+                color: #495365;
+                font-size: .76rem;
+                font-weight: 700;
+                padding: 12px;
+                white-space: nowrap;
+                border-bottom: 1px solid var(--th-border);
+            }
+
+            .th-portal .th-table td {
+                padding: 13px 12px;
+                border-color: #edf0f5;
+            }
+
+            .th-portal .th-table tbody tr:hover {
+                background: #fafbff;
+            }
+
+        .th-portal .th-folio {
+            color: var(--th-primary);
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+            .th-portal .th-folio:hover {
+                text-decoration: underline;
+            }
+
+        /* ==================================================
+           ESTATUS
+        ================================================== */
+
+        .th-portal .th-status {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 30px;
+            font-size: .73rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .th-portal .th-status-enviada {
+            background: #e7efff;
+            color: #1951ad;
+        }
+
+        .th-portal .th-status-proceso {
+            background: #fff3d8;
+            color: #825500;
+        }
+
+        .th-portal .th-status-respondida {
+            background: #ddf6e8;
+            color: #14673b;
+        }
+
+        .th-portal .th-status-cerrada {
+            background: #e9edf1;
+            color: #4c5868;
+        }
+
+        .th-portal .th-status-rechazada {
+            background: #fde6e8;
+            color: #a42b35;
+        }
+
+        /* ==================================================
+           PAGINACIÓN
+        ================================================== */
+
+        .th-portal .th-pagination .page-link {
+            border-color: var(--th-border);
+            color: var(--th-primary);
+            min-width: 36px;
+            text-align: center;
+        }
+
+        .th-portal .th-pagination .active .page-link {
+            color: #fff;
+            background: var(--th-primary);
+            border-color: var(--th-primary);
+        }
+
+        .th-portal .th-empty {
+            padding: 45px 15px;
+            text-align: center;
+        }
+
+    /* ==================================================
+           RESPONSIVE - RAZOR REQUIERE @@media
+        ================================================== */
+
+    @@media (max-width: 767px) {
+        .th-portal .th-panel-header,
+        .th-portal .th-panel-body,
+        .th-portal .th-catalogo-contenido {
+            padding: 14px;
+        }
+
+        .th-portal .th-tramite {
+            min-height: auto;
+        }
+
+        .th-portal .th-table td {
+            white-space: nowrap;
+        }
+    }
+</style>
+
+<div class="container-fluid py-4 th-portal">
+
+    <!-- ==================================================
+         ENCABEZADO
+    ================================================== -->
 
     <div class="d-flex flex-wrap justify-content-between
         align-items-center gap-3 mb-4">
 
         <div>
-            <h2 class="mb-1">
-                Portal de Solicitudes de Talento Humano
+            <h2 class="th-heading mb-1">
+                Mis Solicitudes
             </h2>
 
-            <p class="text-muted mb-0">
-                INTRANET | Trámites y seguimiento para colaboradores
+            <p class="th-subtitle mb-0">
+                Talento Humano · Consulta tus trámites
+                y da seguimiento a tus solicitudes.
             </p>
         </div>
 
-        <span class="badge bg-light text-dark border px-3 py-2">
-            Mis Solicitudes
-        </span>
+        <button type="button"
+                class="btn btn-primary"
+                onclick="const catalogo = document.getElementById('catalogoTramites'); catalogo.open = true; catalogo.scrollIntoView({ behavior: 'smooth', block: 'start' });">
+            + Nueva solicitud
+        </button>
 
     </div>
 
-    <!-- MENSAJES -->
-    @if (TempData["TH_Exito"] is string exito)
-    {
-        <div class="alert alert-success alert-dismissible fade show"
-             role="alert">
+    <!-- ==================================================
+         CATÁLOGO DESPLEGABLE
+    ================================================== -->
 
-            <strong>Solicitud enviada.</strong>
-            @exito
+    <details id="catalogoTramites"
+             class="th-catalogo mb-4">
 
-            <button type="button"
-                    class="btn-close"
-                    data-bs-dismiss="alert"
-                    aria-label="Cerrar">
-            </button>
-        </div>
-    }
+        <summary>
+            <span>
+                <strong class="d-block th-heading">
+                    ¿Qué necesitas solicitar?
+                </strong>
 
-    @if (TempData["TH_Error"] is string error)
-    {
-        <div class="alert alert-danger alert-dismissible fade show"
-             role="alert">
+                <small class="th-subtitle">
+                    Selecciona el trámite que deseas realizar.
+                </small>
+            </span>
+        </summary>
 
-            <strong>No se pudo completar la operación.</strong>
-            @error
+        <div class="th-catalogo-contenido">
 
-            <button type="button"
-                    class="btn-close"
-                    data-bs-dismiss="alert"
-                    aria-label="Cerrar">
-            </button>
-        </div>
-    }
+            <div class="row g-2">
 
-    <!-- CATÁLOGO DE TRÁMITES -->
+                @foreach (var tramite in
+                    ERPSEI.Areas.ERP.Pages.TalentoHumano
+                        .MisSolicitudesModel.Tramites)
+                {
+                    <div class="col-12 col-sm-6 col-xl-3">
 
-    <div class="mb-3">
-        <h4 class="mb-1">¿Qué necesitas solicitar?</h4>
+                        <div class="th-tramite">
 
-        <p class="text-muted">
-            Selecciona el trámite que deseas enviar
-            al área de Talento Humano.
-        </p>
-    </div>
+                            <span class="th-tramite-grupo">
+                                @tramite.Grupo
+                            </span>
 
-    <div class="row g-3 mb-5">
+                            <div class="th-tramite-nombre">
+                                @tramite.Nombre
+                            </div>
 
-        @foreach (var tramite in
-            ERPSEI.Areas.ERP.Pages.TalentoHumano
-                .MisSolicitudesModel.Tramites)
-        {
-            <div class="col-12 col-md-6 col-xl-4">
+                            <p class="th-tramite-descripcion">
+                                @tramite.Descripcion
+                            </p>
 
-                <div class="card h-100 shadow-sm">
+                            <a asp-area="ERP"
+                                   asp-page="/TalentoHumano/NuevaSolicitud"
+                                   asp-route-tipo="@((int)tramite.Tipo)"
+                                   class="btn btn-outline-primary btn-sm w-100">
+                                Iniciar solicitud
+                            </a>
 
-                    <div class="card-body d-flex flex-column">
-
-                        <h5 class="card-title">
-                            @tramite.Nombre
-                        </h5>
-
-                        <p class="card-text text-muted flex-grow-1">
-                            @tramite.Descripcion
-                        </p>
-
-                        <form method="post"
-                              asp-page-handler="Crear">
-
-                            @Html.AntiForgeryToken()
-
-                            <input type="hidden"
-                                   name="TipoSeleccionado"
-                                   value="@((int)tramite.Tipo)" />
-
-                            <button type="submit"
-                                    class="btn btn-primary w-100">
-                                Solicitar trámite
-                            </button>
-
-                        </form>
+                        </div>
 
                     </div>
-
-                </div>
+                }
 
             </div>
-        }
 
-    </div>
+        </div>
 
-    <!-- SECCIÓN DE SOLICITUDES -->
+    </details>
 
-    <div class="card shadow-sm">
+    <!-- ==================================================
+         HISTORIAL DE SOLICITUDES
+    ================================================== -->
 
-        <div class="card-header bg-white py-3">
+    <section class="th-panel">
+
+        <div class="th-panel-header">
 
             <div class="d-flex flex-wrap
                 justify-content-between
                 align-items-center gap-2">
 
                 <div>
-                    <h4 class="mb-1">Mis Solicitudes</h4>
+                    <h4 class="th-heading mb-1">
+                        Historial de solicitudes
+                    </h4>
 
-                    <small class="text-muted">
-                        Consulta el estado de los trámites que has enviado.
-                    </small>
+                    <p class="th-subtitle mb-0">
+                        Consulta folios, fechas y estatus
+                        de tus trámites.
+                    </p>
                 </div>
 
-                <span class="badge bg-primary">
-                    @Model.TotalMostradas registros mostrados
+                <span class="badge bg-light text-dark border px-3 py-2">
+                    @Model.TotalRegistros solicitudes
                 </span>
 
             </div>
 
         </div>
 
-        <div class="card-body">
+        <div class="th-panel-body">
 
-            <!-- FILTROS -->
+            <!-- ==========================================
+                 BUSCADOR Y FILTROS
+            =========================================== -->
 
-            <form method="get" class="row g-3 mb-4">
+            <form method="get"
+                  class="row g-3 mb-4">
 
-                <div class="col-12 col-lg-4">
+                <div class="col-12 col-lg-5">
 
                     <label asp-for="BuscarFolio"
-                           class="form-label">
-                        Buscar por folio
+                           class="form-label fw-semibold">
+                        Buscar solicitud
                     </label>
 
                     <input asp-for="BuscarFolio"
                            class="form-control"
                            maxlength="40"
-                           placeholder="Ej. SOL-CONST-2026-0001" />
+                           placeholder="Buscar por folio..."
+                           autocomplete="off" />
 
                 </div>
 
                 <div class="col-12 col-md-6 col-lg-3">
 
                     <label asp-for="TipoFiltro"
-                           class="form-label">
+                           class="form-label fw-semibold">
                         Tipo de trámite
                     </label>
 
                     <select asp-for="TipoFiltro"
                             class="form-select">
 
-                        <option value="">Todos</option>
+                        <option value="">
+                            Todos los trámites
+                        </option>
 
                         @foreach (var tramite in
                             ERPSEI.Areas.ERP.Pages.TalentoHumano
@@ -188,10 +430,10 @@
 
                 </div>
 
-                <div class="col-12 col-md-6 col-lg-3">
+                <div class="col-12 col-md-6 col-lg-2">
 
                     <label asp-for="EstatusFiltro"
-                           class="form-label">
+                           class="form-label fw-semibold">
                         Estatus
                     </label>
 
@@ -210,14 +452,16 @@
 
                 </div>
 
-                <div class="col-12 col-lg-2 d-flex align-items-end gap-2">
+                <div class="col-12 col-lg-2 d-flex
+                    align-items-end gap-2">
 
                     <button type="submit"
                             class="btn btn-primary flex-fill">
-                        Filtrar
+                        Buscar
                     </button>
 
-                    <a asp-page="./MisSolicitudes"
+                    <a asp-area="ERP"
+                           asp-page="/TalentoHumano/MisSolicitudes"
                            class="btn btn-outline-secondary">
                         Limpiar
                     </a>
@@ -226,18 +470,27 @@
 
             </form>
 
-            <!-- TABLA -->
+            <!-- ==========================================
+                 TABLA DE RESULTADOS
+            =========================================== -->
             @if (Model.Solicitudes.Count == 0)
             {
-                <div class="text-center py-5">
+                <div class="th-empty">
 
-                    <h5 class="mb-2">
-                        No hay solicitudes para mostrar
+                    <h5 class="th-heading mb-2">
+                        No encontramos solicitudes
                     </h5>
 
-                    <p class="text-muted mb-0">
-                        Envía un trámite o modifica los filtros de búsqueda.
+                    <p class="th-subtitle mb-3">
+                        Prueba con otros filtros o inicia
+                        un nuevo trámite.
                     </p>
+
+                    <a asp-area="ERP"
+                           asp-page="/TalentoHumano/MisSolicitudes"
+                           class="btn btn-outline-primary">
+                        Ver todas mis solicitudes
+                    </a>
 
                 </div>
             }
@@ -245,14 +498,15 @@
             {
                 <div class="table-responsive">
 
-                    <table class="table table-hover align-middle">
+                    <table class="table th-table align-middle">
 
-                        <thead class="table-light">
+                        <thead>
                             <tr>
                                 <th>Folio</th>
                                 <th>Trámite</th>
-                                <th>Fecha de envío (UTC)</th>
+                                <th>Fecha de envío (México)</th>
                                 <th>Estatus</th>
+                                <th class="text-end">Acciones</th>
                             </tr>
                         </thead>
 
@@ -260,90 +514,38 @@
 
                             @foreach (var solicitud in Model.Solicitudes)
                             {
-                                var nombreTramite =
-                                    ERPSEI.Areas.ERP.Pages.TalentoHumano
-                                        .MisSolicitudesModel.Tramites
-                                        .FirstOrDefault(x =>
-                                            x.Tipo == solicitud.Tipo)?.Nombre
-                                    ?? solicitud.Tipo.ToString();
-
-                                var estatusTexto =
-                                    solicitud.Estatus switch
-                                    {
-                                        ERPSEI.Data.Entities.TalentoHumano
-                                            .EstatusSolicitudTH.Enviada
-                                            => "Enviada",
-
-                                        ERPSEI.Data.Entities.TalentoHumano
-                                            .EstatusSolicitudTH.EnProceso
-                                            => "En proceso",
-
-                                        ERPSEI.Data.Entities.TalentoHumano
-                                            .EstatusSolicitudTH.Respondida
-                                            => "Respondida",
-
-                                        ERPSEI.Data.Entities.TalentoHumano
-                                            .EstatusSolicitudTH.Cerrada
-                                            => "Cerrada",
-
-                                        ERPSEI.Data.Entities.TalentoHumano
-                                            .EstatusSolicitudTH.Rechazada
-                                            => "Rechazada",
-
-                                        ERPSEI.Data.Entities.TalentoHumano
-                                            .EstatusSolicitudTH.Cancelada
-                                            => "Cancelada",
-
-                                        _ => "Sin clasificar"
-                                    };
-
-                                var claseEstatus =
-                                    solicitud.Estatus switch
-                                    {
-                                        ERPSEI.Data.Entities.TalentoHumano
-                                            .EstatusSolicitudTH.Respondida
-                                            => "bg-success",
-
-                                        ERPSEI.Data.Entities.TalentoHumano
-                                            .EstatusSolicitudTH.Cerrada
-                                            => "bg-secondary",
-
-                                        ERPSEI.Data.Entities.TalentoHumano
-                                            .EstatusSolicitudTH.Rechazada
-                                            => "bg-danger",
-
-                                        ERPSEI.Data.Entities.TalentoHumano
-                                            .EstatusSolicitudTH.Cancelada
-                                            => "bg-secondary",
-
-                                        ERPSEI.Data.Entities.TalentoHumano
-                                            .EstatusSolicitudTH.EnProceso
-                                            => "bg-info text-dark",
-
-                                        _ => "bg-primary"
-                                    };
-
                                 <tr>
 
                                     <td>
-                                        <strong>
+                                        <a asp-area="ERP"
+                                               asp-page="/TalentoHumano/DetalleSolicitud"
+                                               asp-route-id="@solicitud.Id"
+                                               class="th-folio">
                                             @solicitud.Folio
-                                        </strong>
+                                        </a>
                                     </td>
 
                                     <td>
-                                        @nombreTramite
+                                        @Model.NombreTipo(solicitud.Tipo)
+                                    </td>
+
+                                    <td class="text-muted text-nowrap">
+                                        @Model.FormatearFecha(solicitud.FechaEnvioUtc)
                                     </td>
 
                                     <td>
-                                        @solicitud.FechaEnvioUtc.ToString(
-                                            "dd/MM/yyyy HH:mm")
-                                    </td>
-
-                                    <td>
-                                        <span class="badge @claseEstatus">
-                                            @estatusTexto
+                                        <span class="th-status @ERPSEI.Areas.ERP.Pages.TalentoHumano.MisSolicitudesModel.ClaseEstatus(solicitud.Estatus)">
+                                            @ERPSEI.Areas.ERP.Pages.TalentoHumano.MisSolicitudesModel.NombreEstatus(solicitud.Estatus)
                                         </span>
+                                    </td>
+
+                                    <td class="text-end">
+                                        <a asp-area="ERP"
+                                               asp-page="/TalentoHumano/DetalleSolicitud"
+                                               asp-route-id="@solicitud.Id"
+                                               class="btn btn-outline-primary btn-sm text-nowrap">
+                                            Ver detalle
+                                        </a>
                                     </td>
 
                                 </tr>
@@ -355,21 +557,107 @@
 
                 </div>
 
-                <div class="small text-muted mt-2">
-                    Se muestran hasta las 100 solicitudes más recientes
-                    que coinciden con los filtros.
+                <!-- ======================================
+                     PAGINADOR
+                ======================================= -->
+
+                <div class="d-flex flex-wrap
+                    justify-content-between
+                    align-items-center gap-3 mt-4">
+
+                    <div class="text-muted small">
+                        Mostrando
+                        <strong>@Model.RegistroInicial - @Model.RegistroFinal</strong>
+                        de
+                        <strong>@Model.TotalRegistros</strong>
+                        solicitudes
+                    </div>
+
+                    @if (Model.TotalPaginas > 1)
+                    {
+                        <nav aria-label="Paginación de solicitudes">
+
+                            <ul class="pagination pagination-sm
+                                th-pagination mb-0">
+
+                                <li class="page-item @(Model.TienePaginaAnterior ? "" : "disabled")">
+
+                                    @if (Model.TienePaginaAnterior)
+                                    {
+                                        <a class="page-link"
+                                               asp-area="ERP"
+                                               asp-page="/TalentoHumano/MisSolicitudes"
+                                               asp-route-Pagina="@(Model.Pagina - 1)"
+                                               asp-route-BuscarFolio="@Model.BuscarFolio"
+                                               asp-route-TipoFiltro="@Model.TipoFiltro"
+                                               asp-route-EstatusFiltro="@Model.EstatusFiltro">
+                                            Anterior
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="page-link">Anterior</span>
+                                    }
+
+                                </li>
+
+                                @for (int pagina = Model.InicioPaginador;
+                                      pagina <= Model.FinPaginador;
+                                      pagina++)
+                                {
+                                    <li class="page-item @(pagina == Model.Pagina ? "active" : "")">
+
+                                        <a class="page-link"
+                                               asp-area="ERP"
+                                               asp-page="/TalentoHumano/MisSolicitudes"
+                                               asp-route-Pagina="@pagina"
+                                               asp-route-BuscarFolio="@Model.BuscarFolio"
+                                               asp-route-TipoFiltro="@Model.TipoFiltro"
+                                               asp-route-EstatusFiltro="@Model.EstatusFiltro"
+                                               aria-current="@(pagina == Model.Pagina ? "page" : null)">
+                                            @pagina
+                                        </a>
+
+                                    </li>
+                                }
+
+                                <li class="page-item @(Model.TienePaginaSiguiente ? "" : "disabled")">
+
+                                    @if (Model.TienePaginaSiguiente)
+                                    {
+                                        <a class="page-link"
+                                               asp-area="ERP"
+                                               asp-page="/TalentoHumano/MisSolicitudes"
+                                               asp-route-Pagina="@(Model.Pagina + 1)"
+                                               asp-route-BuscarFolio="@Model.BuscarFolio"
+                                               asp-route-TipoFiltro="@Model.TipoFiltro"
+                                               asp-route-EstatusFiltro="@Model.EstatusFiltro">
+                                            Siguiente
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="page-link">Siguiente</span>
+                                    }
+
+                                </li>
+
+                            </ul>
+
+                        </nav>
+                    }
+
                 </div>
             }
 
         </div>
 
-    </div>
+    </section>
 
-    <p class="text-muted small mt-3">
-        Los trámites enviados quedarán pendientes de revisión
-        y atención por el área de Talento Humano.
-        Los documentos y respuestas estarán disponibles
-        en una siguiente etapa del portal.
+    <p class="th-subtitle small mt-3">
+        Las fechas se muestran en hora de Ciudad de México.
+        Los trámites se atienden conforme a los procesos
+        de Talento Humano.
     </p>
 
 </div>
