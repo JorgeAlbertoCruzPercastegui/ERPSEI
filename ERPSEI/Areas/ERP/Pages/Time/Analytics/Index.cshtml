@@ -189,12 +189,26 @@
 
         <div class="row g-3 mb-4">
 
-            <div class="col-xl col-md-6">
-
+            <div class="col-xl-3 col-md-6">
                 <div class="time-kpi-card">
-
                     <span>
-                        Horas registradas
+                        Cumplimiento Global
+                    </span>
+
+                    <strong id="kpiCumplimiento">
+                        —
+                    </strong>
+
+                    <small>
+                        Tendencia promedio
+                    </small>
+                </div>
+            </div>
+
+            <div class="col-xl-3 col-md-6">
+                <div class="time-kpi-card">
+                    <span>
+                        Suma de Horas
                     </span>
 
                     <strong id="kpiHorasRegistradas">
@@ -204,60 +218,13 @@
                     <small>
                         Periodo seleccionado
                     </small>
-
                 </div>
-
             </div>
 
-
-            <div class="col-xl col-md-6">
-
+            <div class="col-xl-3 col-md-6">
                 <div class="time-kpi-card">
-
                     <span>
-                        Horas faltantes
-                    </span>
-
-                    <strong id="kpiHorasFaltantes">
-                        —
-                    </strong>
-
-                    <small>
-                        Diferencia estimada
-                    </small>
-
-                </div>
-
-            </div>
-
-
-            <div class="col-xl col-md-6">
-
-                <div class="time-kpi-card">
-
-                    <span>
-                        Cumplimiento
-                    </span>
-
-                    <strong id="kpiCumplimiento">
-                        —
-                    </strong>
-
-                    <small>
-                        Cumplimiento global
-                    </small>
-
-                </div>
-
-            </div>
-
-
-            <div class="col-xl col-md-6">
-
-                <div class="time-kpi-card">
-
-                    <span>
-                        Colaboradores
+                        Personas por Área
                     </span>
 
                     <strong id="kpiColaboradores">
@@ -265,92 +232,75 @@
                     </strong>
 
                     <small>
-                        Usuarios evaluados
+                        Colaboradores evaluados
                     </small>
-
                 </div>
-
             </div>
 
-
-            <div class="col-xl col-md-6">
-
+            <div class="col-xl-3 col-md-6">
                 <div class="time-kpi-card">
-
                     <span>
-                        Áreas
+                        Horas Faltantes
                     </span>
 
-                    <strong id="kpiAreas">
+                    <strong id="kpiHorasFaltantes">
                         —
                     </strong>
 
                     <small>
-                        Áreas con actividad
+                        Diferencia contra meta
                     </small>
-
                 </div>
-
             </div>
 
         </div>
 
 
         <!-- ===================================================== -->
-        <!-- GRÁFICAS -->
+        <!-- TENDENCIA DE HORAS -->
         <!-- ===================================================== -->
 
-        <div class="row g-4">
-
-            <div class="col-xl-5">
-
-                <div class="card time-analytics-panel">
-
-                    <div class="card-header">
-                        Distribución de horas por Tipo
-                    </div>
-
-                    <div class="card-body">
-
-                        <canvas id="chartDistribucionTipo">
-                        </canvas>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-
-            <div class="col-xl-7">
-
-                <div class="card time-analytics-panel">
-
-                    <div class="card-header">
-                        Cumplimiento por Área
-                    </div>
-
-                    <div class="card-body">
-
-                        <canvas id="chartCumplimientoArea">
-                        </canvas>
-
-                    </div>
-
-                </div>
-
-            </div>
-
+        <div class="row g-4 mb-4">
 
             <div class="col-12">
 
                 <div class="card time-analytics-panel">
 
-                    <div class="card-header">
-                        Tendencia de horas
+                    <div class="card-header d-flex
+                        justify-content-between
+                        align-items-center
+                        flex-wrap
+                        gap-2">
+
+                        <span>
+                            Tendencia de Horas
+                        </span>
+
+                        <div class="d-flex
+                            align-items-center
+                            gap-2
+                            flex-wrap">
+
+                            <small class="text-muted">
+                                Selecciona un área en la gráfica para filtrar el Dashboard
+                            </small>
+
+                            <button type="button"
+                                    id="btnLimpiarFiltroTendencia"
+                                    class="btn time-dashboard-clear-filter"
+                                    title="Mostrar nuevamente todas las áreas"
+                                    disabled>
+
+                                <i class="bi bi-arrow-counterclockwise me-1"></i>
+                                Limpiar filtro
+
+                            </button>
+
+                        </div>
+
                     </div>
 
-                    <div class="card-body">
+                    <div class="card-body time-dashboard-trend-body">
 
                         <canvas id="chartTendencia">
                         </canvas>
@@ -361,22 +311,30 @@
 
             </div>
 
+        </div>
+
+
+        <!-- ===================================================== -->
+        <!-- BLOQUE INFERIOR POWER BI -->
+        <!-- ===================================================== -->
+
+        <div class="row g-4 align-items-start time-dashboard-lower-row">
 
             <!-- ================================================= -->
-            <!-- DETALLE COLABORADORES -->
+            <!-- CUMPLIMIENTO POR PERSONA -->
             <!-- ================================================= -->
 
-            <div class="col-12">
+            <div class="col-xl-4">
 
-                <div class="card time-analytics-panel">
+                <div class="card time-analytics-panel time-dashboard-compact-panel">
 
                     <div class="card-header">
-                        Detalle de colaboradores
+                        Cumplimiento por Persona
                     </div>
 
-                    <div class="card-body">
+                    <div class="card-body time-dashboard-person-card-body">
 
-                        <div class="table-responsive">
+                        <div class="table-responsive time-dashboard-person-scroll">
 
                             <table class="table
                                 table-hover
@@ -385,34 +343,20 @@
 
                                 <thead>
                                     <tr>
-
                                         <th>
-                                            Colaborador
-                                        </th>
-
-                                        <th>
-                                            Área
+                                            Nombre
                                         </th>
 
                                         <th class="text-end">
-                                            Horas
-                                        </th>
-
-                                        <th class="text-end">
-                                            Cumplimiento
-                                        </th>
-
-                                        <th>
                                             Tendencia
                                         </th>
-
                                     </tr>
                                 </thead>
 
                                 <tbody id="analyticsTablaUsuarios">
 
                                     <tr>
-                                        <td colspan="5"
+                                        <td colspan="2"
                                             class="text-center text-muted py-4">
 
                                             Preparando información...
@@ -426,12 +370,62 @@
 
                         </div>
 
-
-                        <!-- PAGINACIÓN DETALLE COLABORADORES -->
-
                         <div id="colaboradoresPaginacion"
                              class="mt-3">
                         </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- ================================================= -->
+            <!-- HORAS CARGADAS POR ÁREA -->
+            <!-- ================================================= -->
+
+            <div class="col-xl-4">
+
+                <div class="card time-analytics-panel time-dashboard-compact-panel">
+
+                    <div class="card-header">
+                        Horas cargadas por Área
+                    </div>
+
+                    <div class="card-body time-dashboard-chart-card-body">
+
+                        <div class="time-dashboard-chart-scroll">
+                            <div id="chartCumplimientoAreaContent"
+                                 class="time-dashboard-chart-content">
+                                <canvas id="chartCumplimientoArea">
+                                </canvas>
+                            </div>
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- ================================================= -->
+            <!-- DISTRIBUCIÓN DE HORAS -->
+            <!-- ================================================= -->
+
+            <div class="col-xl-4">
+
+                <div class="card time-analytics-panel time-dashboard-compact-panel">
+
+                    <div class="card-header">
+                        Distribución de Horas
+                    </div>
+
+                    <div class="card-body time-dashboard-donut-body">
+
+                        <canvas id="chartDistribucionTipo">
+                        </canvas>
 
                     </div>
 
@@ -1409,6 +1403,7 @@
 @section Scripts {
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
 
     <script src="~/js/TimeAnalytics.js"
             asp-append-version="true">

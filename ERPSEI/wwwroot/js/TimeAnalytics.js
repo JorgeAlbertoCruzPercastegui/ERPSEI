@@ -95,12 +95,20 @@
     let catalogosPersonalCargados = false;
 
     const coloresTime = {
-        clientes: "#5B8FF9",
-        backOffice: "#61DDAA",
-        operativa: "#65789B",
-        administrativa: "#F6BD16",
+        backOffice: "#76F3EF",
+        clientes: "#7D8CA3",
+        operativa: "#DB5375",
+        administrativa: "#FFF078",
+        faltantes: "#7D8CA3",
+        tendencia: "#00DDC2",
+        tendenciaLinea: "#2F80ED",
         sinClasificacion: "#B8C1CC"
     };
+
+    const pluginsDataLabels =
+        typeof ChartDataLabels !== "undefined"
+            ? [ChartDataLabels]
+            : [];
 
     const paletaTime = [
         "#5B8FF9",
@@ -136,6 +144,25 @@
         null;
 
     let controladorConsultaTime =
+        null;
+
+    // ============================================================
+    // SELECCIÓN DESDE TENDENCIA DE HORAS
+    // ============================================================
+
+    // Cuando el usuario selecciona un área directamente desde la
+    // gráfica, la Tendencia se conserva completa como referencia
+    // visual mientras el resto del Dashboard sí se filtra.
+    let conservarTendenciaAlFiltrar =
+        false;
+
+    let areaSeleccionadaTendencia =
+        null;
+
+    let indiceAreaSeleccionadaTendencia =
+        -1;
+
+    let temporizadorPulsoTendencia =
         null;
 
     // ============================================================
@@ -784,6 +811,15 @@
             ?.addEventListener(
                 "change",
                 programarActualizacionFiltros
+            );
+
+        document
+            .getElementById(
+                "btnLimpiarFiltroTendencia"
+            )
+            ?.addEventListener(
+                "click",
+                limpiarFiltroTendencia
             );
 
         document
@@ -5144,14 +5180,14 @@
             dashboard.kpis
         );
 
-        pintarDistribucionTipo(
-            dashboard.distribucionTipo || []
-        );
+        // Power BI: la Tendencia de Horas se representa
+        // por Área y Cumplimiento, no por fecha.
+        if (!conservarTendenciaAlFiltrar) {
 
-        pintarTendencia(
-            dashboard.tendencia || []
-        );
-
+            pintarTendencia(
+                dashboard.areas || []
+            );
+        }
 
         pintarTablaColaboradores(
             dashboard.colaboradores || []
@@ -5160,10 +5196,14 @@
         pintarCumplimientoArea(
             dashboard.areas || []
         );
+
+        pintarDistribucionTipo(
+            dashboard.distribucionTipo || []
+        );
     }
 
     // ============================================================
-    // KPIs
+    // KPIs DASHBOARD CUMPLIMIENTO
     // ============================================================
 
     function pintarKpis(kpis) {
@@ -5173,52 +5213,80 @@
             return;
         }
 
-        document.getElementById("kpiHorasRegistradas").textContent =
-            `${formatoNumero.format(
-                kpis.horasRegistradas || 0
-            )} h`;
-
-        document.getElementById("kpiHorasFaltantes").textContent =
-            `${formatoNumero.format(
-                kpis.horasFaltantes || 0
-            )} h`;
-
-        document.getElementById("kpiCumplimiento").textContent =
-            `${formatoNumero.format(
-                (kpis.cumplimiento || 0) * 100
-            )}%`;
-
-        document.getElementById("kpiColaboradores").textContent =
-            formatoNumero.format(
-                kpis.colaboradores || 0
+        document
+            .getElementById(
+                "kpiCumplimiento"
+            )
+            ?.replaceChildren(
+                document.createTextNode(
+                    `${formatoNumero.format(
+                        (kpis.cumplimiento || 0) * 100
+                    )}%`
+                )
             );
 
-        document.getElementById("kpiAreas").textContent =
-            formatoNumero.format(
-                kpis.areas || 0
+        document
+            .getElementById(
+                "kpiHorasRegistradas"
+            )
+            ?.replaceChildren(
+                document.createTextNode(
+                    formatoNumero.format(
+                        kpis.horasRegistradas || 0
+                    )
+                )
+            );
+
+        document
+            .getElementById(
+                "kpiColaboradores"
+            )
+            ?.replaceChildren(
+                document.createTextNode(
+                    formatoNumero.format(
+                        kpis.colaboradores || 0
+                    )
+                )
+            );
+
+        document
+            .getElementById(
+                "kpiHorasFaltantes"
+            )
+            ?.replaceChildren(
+                document.createTextNode(
+                    formatoNumero.format(
+                        kpis.horasFaltantes || 0
+                    )
+                )
             );
     }
 
     function limpiarKpis() {
 
-        document.getElementById("kpiHorasRegistradas").textContent =
-            "—";
+        [
+            "kpiCumplimiento",
+            "kpiHorasRegistradas",
+            "kpiColaboradores",
+            "kpiHorasFaltantes"
+        ]
+            .forEach(id => {
 
-        document.getElementById("kpiHorasFaltantes").textContent =
-            "—";
+                const elemento =
+                    document.getElementById(
+                        id
+                    );
 
-        document.getElementById("kpiCumplimiento").textContent =
-            "—";
-
-        document.getElementById("kpiColaboradores").textContent =
-            "—";
-
-        document.getElementById("kpiAreas").textContent =
-            "—";
+                if (elemento) {
+                    elemento.textContent =
+                        "—";
+                }
+            });
     }
 
     // ============================================================
-    // DISTRIBUCIÓN POR TIPO
+    // DISTRIBUCIÓN DE HORAS
+    // Power BI: horas + porcentaje en cada segmento.
     // ============================================================
 
     function pintarDistribucionTipo(
@@ -5257,14 +5325,22 @@
 
         const valores =
             datos.map(x =>
-                x.horas
+                Number(x.horas || 0)
+            );
+
+        const totalHoras =
+            valores.reduce(
+                (suma, valor) =>
+                    suma + valor,
+                0
             );
 
         chartDistribucionTipo =
             new Chart(
                 canvas,
                 {
-                    type: "doughnut",
+                    type:
+                        "doughnut",
 
                     data: {
                         labels:
@@ -5272,7 +5348,8 @@
 
                         datasets: [
                             {
-                                data: valores,
+                                data:
+                                    valores,
 
                                 backgroundColor:
                                     datos.map(x =>
@@ -5281,23 +5358,42 @@
                                         )
                                     ),
 
-                                borderWidth: 2,
+                                borderWidth:
+                                    2,
 
-                                borderColor: "#ffffff",
+                                borderColor:
+                                    "#ffffff",
 
-                                hoverOffset: 8
+                                hoverOffset:
+                                    8
                             }
                         ]
                     },
 
                     options: {
-                        responsive: true,
+
+                        responsive:
+                            true,
 
                         maintainAspectRatio:
                             false,
 
                         cutout:
-                            "68%",
+                            "60%",
+
+                        layout: {
+
+                            padding: {
+                                top:
+                                    34,
+                                right:
+                                    72,
+                                bottom:
+                                    26,
+                                left:
+                                    72
+                            }
+                        },
 
                         plugins: {
 
@@ -5310,14 +5406,16 @@
                                         true,
 
                                     padding:
-                                        16,
+                                        14,
 
                                     boxWidth:
-                                        10,
+                                        9,
 
                                     font: {
                                         size:
-                                            11
+                                            11,
+                                        weight:
+                                            "600"
                                     }
                                 }
                             },
@@ -5335,30 +5433,110 @@
                                         context => {
 
                                             const valor =
-                                                context
-                                                    .parsed ||
-                                                0;
+                                                Number(
+                                                    context.parsed || 0
+                                                );
+
+                                            const porcentaje =
+                                                totalHoras <= 0
+                                                    ? 0
+                                                    : (
+                                                        valor /
+                                                        totalHoras
+                                                    ) * 100;
 
                                             return (
                                                 `${context.label}: ` +
-                                                `${formatoNumero.format(valor)} h`
+                                                `${formatoNumero.format(valor)} h ` +
+                                                `(${formatoNumero.format(porcentaje)}%)`
                                             );
                                         }
                                 }
+                            },
+
+                            datalabels: {
+
+                                color:
+                                    "#1F2937",
+
+                                anchor:
+                                    "end",
+
+                                align:
+                                    "end",
+
+                                offset:
+                                    12,
+
+                                clamp:
+                                    false,
+
+                                clip:
+                                    false,
+
+                                formatter:
+                                    valor => {
+
+                                        const numero =
+                                            Number(valor || 0);
+
+                                        if (numero <= 0 ||
+                                            totalHoras <= 0) {
+
+                                            return "";
+                                        }
+
+                                        const porcentaje =
+                                            Math.round(
+                                                (
+                                                    numero /
+                                                    totalHoras
+                                                ) *
+                                                100
+                                            );
+
+                                        return (
+                                            `${formatoNumero.format(numero)} ` +
+                                            `(${porcentaje}%)`
+                                        );
+                                    },
+
+                                font: {
+                                    size:
+                                        11,
+                                    weight:
+                                        "700"
+                                }
                             }
                         }
-                    }
+                    },
+
+                    plugins:
+                        pluginsDataLabels
                 }
             );
     }
 
     // ============================================================
     // TENDENCIA DE HORAS
+    // Power BI: Área + Cumplimiento Global.
+    // Click en un punto = filtrar toda la vista por esa Área.
     // ============================================================
 
     function pintarTendencia(
         datos
     ) {
+
+        if (!conservarTendenciaAlFiltrar) {
+
+            areaSeleccionadaTendencia =
+                null;
+
+            indiceAreaSeleccionadaTendencia =
+                -1;
+
+            actualizarBotonLimpiarTendencia();
+        }
 
         if (chartTendencia) {
 
@@ -5374,29 +5552,67 @@
             );
 
         if (!canvas ||
-            typeof Chart === "undefined") {
-
-            return;
-        }
-
-        if (!Array.isArray(datos) ||
+            typeof Chart === "undefined" ||
+            !Array.isArray(datos) ||
             datos.length === 0) {
 
             return;
         }
 
+        const ordenados =
+            [...datos]
+                .sort(
+                    (a, b) => {
+
+                        const diferencia =
+                            (b.cumplimiento || 0) -
+                            (a.cumplimiento || 0);
+
+                        if (Math.abs(diferencia) >
+                            0.000001) {
+
+                            return diferencia;
+                        }
+
+                        return String(
+                            a.area || ""
+                        )
+                            .localeCompare(
+                                String(
+                                    b.area || ""
+                                ),
+                                "es",
+                                {
+                                    sensitivity:
+                                        "base"
+                                }
+                            );
+                    }
+                );
+
         const etiquetas =
-            datos.map(x =>
-                formatoFecha.format(
-                    convertirFechaJson(
-                        x.fecha
-                    )
-                )
+            ordenados.map(
+                x =>
+                    x.area ||
+                    "Sin área"
             );
 
         const valores =
-            datos.map(x =>
-                x.horas
+            ordenados.map(
+                x =>
+                    Math.max(
+                        0,
+                        Math.min(
+                            100,
+                            Number(
+                                (
+                                    (x.cumplimiento || 0) *
+                                    100
+                                )
+                                .toFixed(2)
+                            )
+                        )
+                    )
             );
 
         chartTendencia =
@@ -5414,22 +5630,60 @@
                         datasets: [
                             {
                                 label:
-                                    "Horas registradas",
+                                    "Cumplimiento Global",
 
                                 data:
                                     valores,
 
+                                borderColor:
+                                    coloresTime.tendenciaLinea,
+
+                                backgroundColor:
+                                    coloresTime.tendenciaLinea,
+
+                                pointBackgroundColor:
+                                    context =>
+                                        context.dataIndex ===
+                                        indiceAreaSeleccionadaTendencia
+                                            ? "#00DDC2"
+                                            : coloresTime.tendencia,
+
+                                pointBorderColor:
+                                    context =>
+                                        context.dataIndex ===
+                                        indiceAreaSeleccionadaTendencia
+                                            ? "#2F80ED"
+                                            : "#ffffff",
+
+                                pointBorderWidth:
+                                    context =>
+                                        context.dataIndex ===
+                                        indiceAreaSeleccionadaTendencia
+                                            ? 3
+                                            : 1.5,
+
                                 borderWidth:
                                     3,
 
-                                tension:
-                                    0.28,
-
                                 pointRadius:
-                                    3,
+                                    context =>
+                                        context.dataIndex ===
+                                        indiceAreaSeleccionadaTendencia
+                                            ? 8
+                                            : 5,
 
                                 pointHoverRadius:
-                                    5,
+                                    context =>
+                                        context.dataIndex ===
+                                        indiceAreaSeleccionadaTendencia
+                                            ? 10
+                                            : 7,
+
+                                pointHitRadius:
+                                    12,
+
+                                tension:
+                                    0.18,
 
                                 fill:
                                     false
@@ -5445,13 +5699,67 @@
                         maintainAspectRatio:
                             false,
 
-                        interaction: {
-                            intersect:
-                                false,
+                        layout: {
 
-                            mode:
-                                "index"
+                            padding: {
+                                top:
+                                    50,
+                                right:
+                                    24,
+                                bottom:
+                                    0,
+                                left:
+                                    4
+                            }
                         },
+
+                        interaction: {
+                            mode:
+                                "nearest",
+
+                            intersect:
+                                true
+                        },
+
+                        onHover:
+                            (event, elementos) => {
+
+                                if (event?.native?.target) {
+
+                                    event.native
+                                        .target
+                                        .style
+                                        .cursor =
+                                        elementos.length
+                                            ? "pointer"
+                                            : "default";
+                                }
+                            },
+
+                        onClick:
+                            async (_, elementos) => {
+
+                                if (!elementos.length) {
+                                    return;
+                                }
+
+                                const indice =
+                                    elementos[0]
+                                        .index;
+
+                                const area =
+                                    ordenados[indice]
+                                        ?.area;
+
+                                if (!area) {
+                                    return;
+                                }
+
+                                await seleccionarAreaDesdeGrafica(
+                                    area,
+                                    indice
+                                );
+                            },
 
                         plugins: {
 
@@ -5464,11 +5772,59 @@
 
                                 callbacks: {
 
+                                    title:
+                                        context =>
+                                            context[0]
+                                                .label,
+
                                     label:
                                         context =>
-                                            `${formatoNumero.format(
+                                            `Cumplimiento Global: ${formatoNumero.format(
                                                 context.parsed.y || 0
-                                            )} h`
+                                            )}%`
+                                }
+                            },
+
+                            datalabels: {
+
+                                display:
+                                    true,
+
+                                color:
+                                    "#1F2937",
+
+                                align:
+                                    context =>
+                                        context.dataIndex % 2 === 0
+                                            ? "bottom"
+                                            : "top",
+
+                                anchor:
+                                    "end",
+
+                                offset:
+                                    context =>
+                                        context.dataIndex % 2 === 0
+                                            ? 11
+                                            : 14,
+
+                                clamp:
+                                    true,
+
+                                clip:
+                                    false,
+
+                                formatter:
+                                    value =>
+                                        `${formatoNumero.format(
+                                            value
+                                        )}%`,
+
+                                font: {
+                                    size:
+                                        10,
+                                    weight:
+                                        "700"
                                 }
                             }
                         },
@@ -5476,35 +5832,310 @@
                         scales: {
 
                             y: {
+
                                 beginAtZero:
                                     true,
 
+                                min:
+                                    0,
+
+                                max:
+                                    110,
+
                                 ticks: {
+
+                                    stepSize:
+                                        50,
 
                                     callback:
                                         value =>
-                                            `${formatoNumero.format(
-                                                value
-                                            )} h`
+                                            `${value}%`
+                                },
+
+                                grid: {
+                                    color:
+                                        "rgba(33, 22, 111, .08)"
+                                }
+                            },
+
+                            x: {
+
+                                grid: {
+                                    display:
+                                        false
+                                },
+
+                                ticks: {
+
+                                    autoSkip:
+                                        false,
+
+                                    maxRotation:
+                                        45,
+
+                                    minRotation:
+                                        45,
+
+                                    padding:
+                                        12,
+
+                                    font: {
+                                        size:
+                                            10
+                                    }
                                 }
                             }
                         }
-                    }
+                    },
+
+                    plugins:
+                        pluginsDataLabels
                 }
             );
     }
 
-    // ============================================================
-    // CUMPLIMIENTO POR ÁREA
-    // ============================================================
 
-    function pintarCumplimientoArea(datos) {
+    function actualizarBotonLimpiarTendencia() {
+
+        const boton =
+            document.getElementById(
+                "btnLimpiarFiltroTendencia"
+            );
+
+        if (!boton) {
+            return;
+        }
+
+        const haySeleccion =
+            !!areaSeleccionadaTendencia;
+
+        boton.disabled =
+            !haySeleccion;
+
+        boton.classList.toggle(
+            "active",
+            haySeleccion
+        );
+    }
+
+
+    async function limpiarFiltroTendencia() {
+
+        const selectArea =
+            obtenerArea();
+
+        const selectUsuario =
+            obtenerUsuario();
+
+        if (!selectArea) {
+            return;
+        }
+
+        if (temporizadorPulsoTendencia) {
+
+            clearTimeout(
+                temporizadorPulsoTendencia
+            );
+
+            temporizadorPulsoTendencia =
+                null;
+        }
+
+        // Restablecer filtros globales relacionados con Área.
+        selectArea.value =
+            "";
+
+        if (selectUsuario) {
+            selectUsuario.value = "";
+        }
+
+        areaSeleccionadaTendencia =
+            null;
+
+        indiceAreaSeleccionadaTendencia =
+            -1;
+
+        conservarTendenciaAlFiltrar =
+            false;
+
+        actualizarBotonLimpiarTendencia();
+
+        if (chartTendencia) {
+
+            chartTendencia.update(
+                "none"
+            );
+        }
+
+        await cargarColaboradoresPorArea();
+
+        reiniciarPaginadoresVistaActiva();
+
+        await cargarDashboard();
+    }
+
+
+    async function seleccionarAreaDesdeGrafica(
+        nombreArea,
+        indiceArea = -1
+    ) {
+
+        const selectArea =
+            obtenerArea();
+
+        const selectUsuario =
+            obtenerUsuario();
+
+        if (!selectArea ||
+            !nombreArea) {
+
+            return;
+        }
+
+        const opcion =
+            Array.from(
+                selectArea.options
+            )
+                .find(
+                    x =>
+                        x.textContent
+                            ?.trim()
+                            .toLowerCase() ===
+                        nombreArea
+                            .trim()
+                            .toLowerCase()
+                );
+
+        if (!opcion) {
+            return;
+        }
+
+        // Guardamos visualmente la selección sin destruir
+        // ni volver a crear la gráfica de Tendencia.
+        areaSeleccionadaTendencia =
+            nombreArea;
+
+        indiceAreaSeleccionadaTendencia =
+            indiceArea;
+
+        conservarTendenciaAlFiltrar =
+            true;
+
+        actualizarBotonLimpiarTendencia();
+
+        resaltarAreaSeleccionadaTendencia();
+
+        selectArea.value =
+            opcion.value;
+
+        if (selectUsuario) {
+            selectUsuario.value = "";
+        }
+
+        await cargarColaboradoresPorArea();
+
+        reiniciarPaginadoresVistaActiva();
+
+        try {
+
+            // KPIs, tabla, barras y dona se actualizan con el área,
+            // pero pintarDashboard conserva la Tendencia completa.
+            await cargarDashboard();
+        }
+        finally {
+
+            conservarTendenciaAlFiltrar =
+                false;
+        }
+    }
+
+
+    function resaltarAreaSeleccionadaTendencia() {
+
+        if (!chartTendencia ||
+            indiceAreaSeleccionadaTendencia < 0) {
+
+            return;
+        }
+
+        if (temporizadorPulsoTendencia) {
+
+            clearTimeout(
+                temporizadorPulsoTendencia
+            );
+
+            temporizadorPulsoTendencia =
+                null;
+        }
+
+        // Primera actualización: punto seleccionado grande,
+        // borde azul y etiqueta del eje X en negritas.
+        chartTendencia.update(
+            "none"
+        );
+
+        const dataset =
+            chartTendencia.data
+                .datasets[0];
+
+        // Pulso breve del punto seleccionado.
+        dataset.pointRadius =
+            context =>
+                context.dataIndex ===
+                indiceAreaSeleccionadaTendencia
+                    ? 12
+                    : 5;
+
+        dataset.pointHoverRadius =
+            context =>
+                context.dataIndex ===
+                indiceAreaSeleccionadaTendencia
+                    ? 13
+                    : 7;
+
+        chartTendencia.update();
+
+        temporizadorPulsoTendencia =
+            setTimeout(
+                () => {
+
+                    if (!chartTendencia) {
+                        return;
+                    }
+
+                    dataset.pointRadius =
+                        context =>
+                            context.dataIndex ===
+                            indiceAreaSeleccionadaTendencia
+                                ? 8
+                                : 5;
+
+                    dataset.pointHoverRadius =
+                        context =>
+                            context.dataIndex ===
+                            indiceAreaSeleccionadaTendencia
+                                ? 10
+                                : 7;
+
+                    chartTendencia.update();
+
+                    temporizadorPulsoTendencia =
+                        null;
+                },
+                320
+            );
+    }
+
+    function pintarCumplimientoArea(
+        datos
+    ) {
 
         if (chartCumplimientoArea) {
 
             chartCumplimientoArea.destroy();
 
-            chartCumplimientoArea = null;
+            chartCumplimientoArea =
+                null;
         }
 
         const canvas =
@@ -5524,25 +6155,172 @@
             return;
         }
 
-        const alturaMinima =
-            Math.max(
-                360,
-                datos.length * 34
-            );
+        // ========================================================
+        // ORDEN: 100% -> 0%
+        // ========================================================
 
-        canvas.style.height =
-            `${alturaMinima}px`;
+        const ordenados =
+            [...datos]
+                .sort(
+                    (a, b) => {
+
+                        const cumplimientoA =
+                            Number(
+                                a.cumplimiento || 0
+                            );
+
+                        const cumplimientoB =
+                            Number(
+                                b.cumplimiento || 0
+                            );
+
+                        if (Math.abs(
+                            cumplimientoB -
+                            cumplimientoA
+                        ) > 0.0001) {
+
+                            return (
+                                cumplimientoB -
+                                cumplimientoA
+                            );
+                        }
+
+                        return (
+                            (a.area || "")
+                                .localeCompare(
+                                    b.area || "",
+                                    "es-MX",
+                                    {
+                                        sensitivity:
+                                            "base"
+                                    }
+                                )
+                        );
+                    }
+                );
 
         const etiquetas =
-            datos.map(x =>
-                x.area
+            ordenados.map(
+                x =>
+                    x.area ||
+                    "Sin área"
             );
+
+        // ========================================================
+        // HORAS Y PORCENTAJES
+        // ========================================================
+
+        const horasBackOffice =
+            ordenados.map(
+                x =>
+                    Number(
+                        x.horasBackOffice || 0
+                    )
+            );
+
+        const horasOperativas =
+            ordenados.map(
+                x =>
+                    Number(
+                        x.horasOperativasClientes || 0
+                    )
+            );
+
+        const horasFaltantes =
+            ordenados.map(
+                x =>
+                    Number(
+                        x.horasFaltantes || 0
+                    )
+            );
+
+        const totales =
+            ordenados.map(
+                (_, indice) =>
+                    horasBackOffice[indice] +
+                    horasOperativas[indice] +
+                    horasFaltantes[indice]
+            );
+
+        const calcularPorcentaje =
+            (horas, indice) => {
+
+                const total =
+                    totales[indice] || 0;
+
+                if (total <= 0) {
+                    return 0;
+                }
+
+                return (
+                    horas /
+                    total *
+                    100
+                );
+            };
+
+        const porcentajesBackOffice =
+            horasBackOffice.map(
+                (horas, indice) =>
+                    calcularPorcentaje(
+                        horas,
+                        indice
+                    )
+            );
+
+        const porcentajesOperativas =
+            horasOperativas.map(
+                (horas, indice) =>
+                    calcularPorcentaje(
+                        horas,
+                        indice
+                    )
+            );
+
+        const porcentajesFaltantes =
+            horasFaltantes.map(
+                (horas, indice) =>
+                    calcularPorcentaje(
+                        horas,
+                        indice
+                    )
+            );
+
+        // ========================================================
+        // ALTURA DINÁMICA + SCROLL VERTICAL
+        // ========================================================
+
+        const alturaMinima =
+            Math.max(
+                460,
+                ordenados.length *
+                42
+            );
+
+        const contenidoGrafica =
+            document.getElementById(
+                "chartCumplimientoAreaContent"
+            );
+
+        if (contenidoGrafica) {
+
+            contenidoGrafica.style.height =
+                `${alturaMinima}px`;
+
+            contenidoGrafica.style.minHeight =
+                `${alturaMinima}px`;
+        }
+
+        // ========================================================
+        // GRÁFICA
+        // ========================================================
 
         chartCumplimientoArea =
             new Chart(
                 canvas,
                 {
-                    type: "bar",
+                    type:
+                        "bar",
 
                     data: {
 
@@ -5550,53 +6328,89 @@
                             etiquetas,
 
                         datasets: [
-
                             {
                                 label:
-                                    "Back Office",
+                                    "Horas Back Office",
 
                                 data:
-                                    datos.map(x =>
-                                        x.horasBackOffice
-                                    ),
+                                    porcentajesBackOffice,
 
                                 backgroundColor:
-                                    "#78D3F8",
+                                    coloresTime.backOffice,
+
+                                borderWidth:
+                                    0,
+
+                                borderRadius:
+                                    2,
+
+                                barPercentage:
+                                    0.72,
+
+                                categoryPercentage:
+                                    0.80,
 
                                 stack:
-                                    "cumplimiento"
-                            },
+                                    "cumplimiento",
 
+                                _valoresHoras:
+                                    horasBackOffice
+                            },
                             {
                                 label:
-                                    "Operativas + Clientes",
+                                    "Horas Operativas + Clientes",
 
                                 data:
-                                    datos.map(x =>
-                                        x.horasOperativasClientes
-                                    ),
+                                    porcentajesOperativas,
 
                                 backgroundColor:
-                                    "#F08BB4",
+                                    coloresTime.operativa,
+
+                                borderWidth:
+                                    0,
+
+                                borderRadius:
+                                    2,
+
+                                barPercentage:
+                                    0.72,
+
+                                categoryPercentage:
+                                    0.80,
 
                                 stack:
-                                    "cumplimiento"
-                            },
+                                    "cumplimiento",
 
+                                _valoresHoras:
+                                    horasOperativas
+                            },
                             {
                                 label:
                                     "Horas Faltantes",
 
                                 data:
-                                    datos.map(x =>
-                                        x.horasFaltantes
-                                    ),
+                                    porcentajesFaltantes,
 
                                 backgroundColor:
-                                    "#F6BD78",
+                                    coloresTime.faltantes,
+
+                                borderWidth:
+                                    0,
+
+                                borderRadius:
+                                    2,
+
+                                barPercentage:
+                                    0.72,
+
+                                categoryPercentage:
+                                    0.80,
 
                                 stack:
-                                    "cumplimiento"
+                                    "cumplimiento",
+
+                                _valoresHoras:
+                                    horasFaltantes
                             }
                         ]
                     },
@@ -5615,55 +6429,260 @@
                         layout: {
 
                             padding: {
-                                left: 10,
-                                right: 18,
-                                top: 8,
-                                bottom: 8
+                                left:
+                                    8,
+
+                                right:
+                                    22,
+
+                                top:
+                                    8,
+
+                                bottom:
+                                    8
                             }
                         },
 
                         interaction: {
+
                             intersect:
                                 false,
 
                             mode:
-                                "index"
+                                "index",
+
+                            axis:
+                                "y"
                         },
+
+                        // Al hacer clic dejamos la información del área
+                        // seleccionada visible en el tooltip.
+                        onClick:
+                            (evento, elementos, chart) => {
+
+                                if (!elementos ||
+                                    elementos.length === 0) {
+
+                                    return;
+                                }
+
+                                const indice =
+                                    elementos[0]
+                                        .index;
+
+                                const activos =
+                                    chart.data
+                                        .datasets
+                                        .map(
+                                            (_, datasetIndex) => ({
+                                                datasetIndex,
+                                                index:
+                                                    indice
+                                            })
+                                        );
+
+                                chart.setActiveElements(
+                                    activos
+                                );
+
+                                if (chart.tooltip) {
+
+                                    chart.tooltip
+                                        .setActiveElements(
+                                            activos,
+                                            {
+                                                x:
+                                                    elementos[0]
+                                                        .element
+                                                        .x,
+
+                                                y:
+                                                    elementos[0]
+                                                        .element
+                                                        .y
+                                            }
+                                        );
+                                }
+
+                                chart.update(
+                                    "none"
+                                );
+                            },
 
                         plugins: {
 
                             legend: {
+
                                 position:
                                     "bottom",
 
                                 labels: {
+
                                     usePointStyle:
                                         true,
 
                                     padding:
-                                        18
+                                        12,
+
+                                    boxWidth:
+                                        8,
+
+                                    font: {
+                                        size:
+                                            10,
+
+                                        weight:
+                                            "600"
+                                    }
                                 }
                             },
 
                             tooltip: {
 
+                                enabled:
+                                    true,
+
+                                mode:
+                                    "index",
+
+                                intersect:
+                                    false,
+
+                                position:
+                                    "nearest",
+
+                                displayColors:
+                                    true,
+
+                                padding:
+                                    12,
+
+                                titleSpacing:
+                                    6,
+
+                                bodySpacing:
+                                    6,
+
+                                footerSpacing:
+                                    6,
+
                                 callbacks: {
 
                                     title:
-                                        context =>
-                                            context[0]
-                                                .label,
+                                        context => {
+
+                                            const indice =
+                                                context[0]
+                                                    ?.dataIndex ?? 0;
+
+                                            return (
+                                                ordenados[indice]
+                                                    ?.area ||
+                                                "Área"
+                                            );
+                                        },
 
                                     label:
                                         context => {
 
+                                            const indice =
+                                                context.dataIndex;
+
+                                            const dataset =
+                                                context.chart
+                                                    .data
+                                                    .datasets[
+                                                        context.datasetIndex
+                                                    ];
+
+                                            const horas =
+                                                Number(
+                                                    dataset
+                                                        ._valoresHoras[
+                                                            indice
+                                                        ] || 0
+                                                );
+
+                                            const porcentaje =
+                                                Number(
+                                                    context.raw || 0
+                                                );
+
                                             return (
                                                 `${context.dataset.label}: ` +
-                                                `${formatoNumero.format(
-                                                    context.parsed.x || 0
-                                                )} h`
+                                                `${formatoNumero.format(horas)} h ` +
+                                                `(${formatoNumero.format(porcentaje)}%)`
                                             );
+                                        },
+
+                                    footer:
+                                        context => {
+
+                                            const indice =
+                                                context[0]
+                                                    ?.dataIndex ?? 0;
+
+                                            const total =
+                                                Number(
+                                                    totales[
+                                                        indice
+                                                    ] || 0
+                                                );
+
+                                            const cumplimiento =
+                                                Number(
+                                                    ordenados[
+                                                        indice
+                                                    ]
+                                                        ?.cumplimiento || 0
+                                                ) *
+                                                100;
+
+                                            return [
+                                                `Total: ${formatoNumero.format(total)} h`,
+                                                `Cumplimiento: ${formatoNumero.format(cumplimiento)}%`
+                                            ];
                                         }
+                                }
+                            },
+
+                            datalabels: {
+
+                                color:
+                                    context =>
+                                        context.dataset
+                                            .label ===
+                                        "Horas Faltantes"
+                                            ? "#ffffff"
+                                            : "#1f1f1f",
+
+                                formatter:
+                                    value => {
+
+                                        const porcentaje =
+                                            Number(
+                                                value || 0
+                                            );
+
+                                        if (porcentaje < 4) {
+
+                                            return "";
+                                        }
+
+                                        return (
+                                            `${Math.round(
+                                                porcentaje
+                                            )}%`
+                                        );
+                                    },
+
+                                font: {
+
+                                    size:
+                                        10,
+
+                                    weight:
+                                        "700"
                                 }
                             }
                         },
@@ -5671,11 +6690,28 @@
                         scales: {
 
                             x: {
+
                                 stacked:
                                     true,
 
-                                beginAtZero:
-                                    true
+                                min:
+                                    0,
+
+                                max:
+                                    100,
+
+                                ticks: {
+
+                                    callback:
+                                        value =>
+                                            `${value}%`
+                                },
+
+                                grid: {
+
+                                    color:
+                                        "rgba(33, 22, 111, .08)"
+                                }
                             },
 
                             y: {
@@ -5685,17 +6721,19 @@
 
                                 afterFit:
                                     scale => {
+
                                         scale.width =
                                             Math.min(
                                                 Math.max(
                                                     scale.width,
-                                                    180
+                                                    220
                                                 ),
-                                                320
+                                                300
                                             );
                                     },
 
                                 grid: {
+
                                     display:
                                         false
                                 },
@@ -5706,31 +6744,34 @@
                                         false,
 
                                     font: {
+
                                         size:
-                                            11
+                                            9,
+
+                                        weight:
+                                            "500",
+
+                                        lineHeight:
+                                            1.15
                                     },
 
                                     padding:
-                                        8,
-
-                                    callback:
-                                        function (value) {
-
-                                            return this
-                                                .getLabelForValue(
-                                                    value
-                                                );
-                                        }
+                                        8
                                 }
                             }
                         }
-                    }
+                    },
+
+                    plugins:
+                        pluginsDataLabels
                 }
             );
     }
 
+
     // ============================================================
-    // TABLA COLABORADORES
+    // CUMPLIMIENTO POR PERSONA
+    // Power BI: Nombre + Tendencia.
     // ============================================================
 
     function pintarTablaColaboradores(
@@ -5744,12 +6785,45 @@
                 .pagina = 1;
         }
 
+        const ordenados =
+            Array.isArray(registros)
+                ? [...registros]
+                    .sort(
+                        (a, b) => {
+
+                            const diferencia =
+                                (b.cumplimiento || 0) -
+                                (a.cumplimiento || 0);
+
+                            if (Math.abs(diferencia) >
+                                0.000001) {
+
+                                return diferencia;
+                            }
+
+                            return String(
+                                a.nombre || ""
+                            )
+                                .localeCompare(
+                                    String(
+                                        b.nombre || ""
+                                    ),
+                                    "es",
+                                    {
+                                        sensitivity:
+                                            "base"
+                                    }
+                                );
+                        }
+                    )
+                : [];
+
         crearPaginadorTime({
             id:
                 "colaboradores",
 
             registros:
-                registros || [],
+                ordenados,
 
             renderizar:
                 renderizarTablaColaboradores,
@@ -5769,6 +6843,10 @@
                 "analyticsTablaUsuarios"
             );
 
+        if (!tablaUsuarios) {
+            return;
+        }
+
         tablaUsuarios.innerHTML =
             "";
 
@@ -5777,16 +6855,16 @@
 
             tablaUsuarios.innerHTML =
                 `
-            <tr>
-                <td colspan="5"
-                    class="text-center text-muted py-4">
+                <tr>
+                    <td colspan="2"
+                        class="text-center text-muted py-4">
 
-                    No se encontraron registros
-                    para el periodo seleccionado.
+                        No se encontraron registros
+                        para el periodo seleccionado.
 
-                </td>
-            </tr>
-            `;
+                    </td>
+                </tr>
+                `;
 
             return;
         }
@@ -5810,43 +6888,16 @@
 
                 fila.innerHTML =
                     `
-                <td>
-                    ${escaparHtml(
-                        registro.nombre || ""
-                    )}
-                </td>
+                    <td>
+                        ${escaparHtml(
+                            registro.nombre || ""
+                        )}
+                    </td>
 
-                <td>
-                    ${escaparHtml(
-                        registro.area ||
-                        "Sin área"
-                    )}
-                </td>
-
-                <td class="text-end fw-semibold">
-                    ${formatoNumero.format(
-                        registro.horas || 0
-                    )}
-                </td>
-
-                <td class="text-end">
-                    ${cumplimiento}
-                </td>
-
-                <td>
-                    <span class="time-tendencia-badge"
-                          style="
-                              background:${registro.colorHoras};
-                              color:#ffffff;
-                          ">
-
-                        ${obtenerEstadoHoras(
-                        registro.horas || 0
-                    )}
-
-                    </span>
-                </td>
-                `;
+                    <td class="text-end fw-semibold">
+                        ${cumplimiento}
+                    </td>
+                    `;
 
                 fragmento.appendChild(
                     fila
@@ -5858,6 +6909,7 @@
             fragmento
         );
     }
+
 
     function construirTendencia(
         cumplimiento
@@ -6057,7 +7109,7 @@
         tablaUsuarios.innerHTML =
             `
             <tr>
-                <td colspan="5"
+                <td colspan="2"
                     class="text-center text-muted py-4">
                     No fue posible cargar
                     la información.

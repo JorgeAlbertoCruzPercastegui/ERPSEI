@@ -311,19 +311,13 @@ body.time-analytics-page {
 
 #vistaDashboardCumplimiento,
 #vistaEvaluacionAreas,
-#vistaAnalisisPersonal,
-#vistaAlineacionBackOffice,
-#vistaAlineacionOperativas,
-#vistaHorasExtras {
+#vistaAnalisisPersonal {
     transition: opacity .22s ease, transform .22s ease, filter .22s ease;
 }
 
     #vistaDashboardCumplimiento.time-analytics-refreshing,
     #vistaEvaluacionAreas.time-analytics-refreshing,
-    #vistaAnalisisPersonal.time-analytics-refreshing,
-    #vistaAlineacionBackOffice.time-analytics-refreshing,
-    #vistaAlineacionOperativas.time-analytics-refreshing,
-    #vistaHorasExtras.time-analytics-refreshing {
+    #vistaAnalisisPersonal.time-analytics-refreshing {
         opacity: .48;
         transform: translateY(2px);
         filter: saturate(.72);
@@ -342,106 +336,445 @@ body.time-analytics-page {
     }
 
 
-/* =========================================================
-   ALINEACIÓN BACK OFFICE
-   ========================================================= */
+/* ==============================================================
+   DASHBOARD CUMPLIMIENTO - AJUSTES VISUALES POWER BI
+   ============================================================== */
 
-.time-backoffice-legend {
+#vistaDashboardCumplimiento .time-dashboard-trend-body {
+    position: relative;
+    height: 390px;
+    min-height: 390px;
+    padding-top: 22px;
+    overflow: hidden;
+}
+
+    #vistaDashboardCumplimiento .time-dashboard-trend-body canvas {
+        min-height: 0 !important;
+        height: 345px !important;
+    }
+
+/*
+ * Las tres tarjetas inferiores ya no se estiran según la gráfica
+ * con más registros. Cada una conserva una altura ejecutiva.
+ */
+#vistaDashboardCumplimiento .time-dashboard-lower-row {
+    align-items: flex-start !important;
+}
+
+#vistaDashboardCumplimiento .time-dashboard-compact-panel {
+    height: 550px;
+    min-height: 550px;
+    max-height: 550px;
+    overflow: hidden;
+}
+
+    #vistaDashboardCumplimiento .time-dashboard-compact-panel .card-body {
+        min-height: 0;
+    }
+
+/* Cumplimiento por Persona */
+#vistaDashboardCumplimiento .time-dashboard-person-card-body {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    flex-direction: column;
+    height: calc(550px - 61px);
+    overflow: hidden;
 }
 
-.time-backoffice-level {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 92px;
-    padding: 6px 10px;
-    border-radius: 999px;
-    font-size: .76rem;
-    font-weight: 700;
-    white-space: nowrap;
+#vistaDashboardCumplimiento .time-dashboard-person-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: 405px;
+    overflow-y: auto;
+    overflow-x: auto;
+    padding-right: 4px;
 }
 
-    .time-backoffice-level.level-none {
-        background: #f2f2f2;
-        color: #5f5b6d;
+    #vistaDashboardCumplimiento .time-dashboard-person-scroll thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #ffffff;
+        box-shadow: 0 1px 0 rgba(33, 22, 107, .10);
     }
 
-    .time-backoffice-level.level-very-low {
-        background: #fff1f2;
-        color: #be123c;
-    }
-
-    .time-backoffice-level.level-low {
-        background: #fff7ed;
-        color: #c2410c;
-    }
-
-    .time-backoffice-level.level-medium {
-        background: #fefce8;
-        color: #a16207;
-    }
-
-    .time-backoffice-level.level-high {
-        background: #ecfdf5;
-        color: #047857;
-    }
-
-
-/* =========================================================
-   HORAS EXTRAS
-   ========================================================= */
-
-.time-extras-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 112px;
-    padding: 6px 10px;
-    border-radius: 999px;
-    font-size: .76rem;
-    font-weight: 700;
-    white-space: nowrap;
+#vistaDashboardCumplimiento #colaboradoresPaginacion {
+    flex: 0 0 auto;
+    margin-top: 12px !important;
 }
 
-    .time-extras-badge.extras-high {
-        background: #fff1f2;
-        color: #be123c;
-    }
+/* Horas cargadas por Área */
+#vistaDashboardCumplimiento .time-dashboard-chart-card-body {
+    height: calc(550px - 61px);
+    padding: 14px 14px 12px 14px;
+    overflow: hidden;
+}
 
-    .time-extras-badge.extras-ok {
-        background: #ecfeff;
-        color: #0f766e;
-    }
-
-    .time-extras-badge.extras-pending {
-        background: #f1f5f9;
-        color: #475569;
-    }
-.time-chart-vertical-scroll {
+#vistaDashboardCumplimiento .time-dashboard-chart-scroll {
     width: 100%;
-    max-height: 650px;
+    height: 438px;
+    max-height: 438px;
     overflow-y: auto;
     overflow-x: hidden;
-    padding-right: 6px;
+    padding-right: 7px;
+    scrollbar-gutter: stable;
 }
 
-    .time-chart-vertical-scroll::-webkit-scrollbar {
-        width: 8px;
+    #vistaDashboardCumplimiento .time-dashboard-chart-scroll canvas {
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 320px;
     }
 
-    .time-chart-vertical-scroll::-webkit-scrollbar-track {
-        background: #f3f1f8;
+/* Distribución de Horas */
+#vistaDashboardCumplimiento .time-dashboard-donut-body {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: calc(550px - 61px);
+    min-height: 0 !important;
+    padding: 18px 20px;
+    overflow: hidden;
+}
+
+    #vistaDashboardCumplimiento .time-dashboard-donut-body canvas {
+        width: 100% !important;
+        height: 440px !important;
+        min-height: 0 !important;
+        max-height: 440px !important;
+    }
+
+/* Scrollbars discretos */
+#vistaDashboardCumplimiento .time-dashboard-person-scroll,
+#vistaDashboardCumplimiento .time-dashboard-chart-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(33, 22, 107, .32) transparent;
+}
+
+    #vistaDashboardCumplimiento .time-dashboard-person-scroll::-webkit-scrollbar,
+    #vistaDashboardCumplimiento .time-dashboard-chart-scroll::-webkit-scrollbar {
+        width: 7px;
+        height: 7px;
+    }
+
+    #vistaDashboardCumplimiento .time-dashboard-person-scroll::-webkit-scrollbar-thumb,
+    #vistaDashboardCumplimiento .time-dashboard-chart-scroll::-webkit-scrollbar-thumb {
+        background: rgba(33, 22, 107, .28);
         border-radius: 999px;
     }
 
-    .time-chart-vertical-scroll::-webkit-scrollbar-thumb {
-        background: #c7c3d7;
-        border-radius: 999px;
+    #vistaDashboardCumplimiento .time-dashboard-person-scroll::-webkit-scrollbar-track,
+    #vistaDashboardCumplimiento .time-dashboard-chart-scroll::-webkit-scrollbar-track {
+        background: transparent;
     }
 
-        .time-chart-vertical-scroll::-webkit-scrollbar-thumb:hover {
-            background: #aaa4c1;
+@media (max-width: 1199.98px) {
+    #vistaDashboardCumplimiento .time-dashboard-compact-panel {
+        height: 520px;
+        min-height: 520px;
+        max-height: 520px;
+    }
+
+    #vistaDashboardCumplimiento .time-dashboard-person-card-body,
+    #vistaDashboardCumplimiento .time-dashboard-chart-card-body,
+    #vistaDashboardCumplimiento .time-dashboard-donut-body {
+        height: calc(520px - 61px);
+    }
+
+    #vistaDashboardCumplimiento .time-dashboard-chart-scroll {
+        height: 405px;
+        max-height: 405px;
+    }
+
+    #vistaDashboardCumplimiento .time-dashboard-donut-body canvas {
+        height: 405px !important;
+        max-height: 405px !important;
+    }
+}
+
+@media (max-width: 767.98px) {
+    #vistaDashboardCumplimiento .time-dashboard-trend-body {
+        height: 360px;
+        min-height: 360px;
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+
+        #vistaDashboardCumplimiento .time-dashboard-trend-body canvas {
+            height: 320px !important;
         }
+
+    #vistaDashboardCumplimiento .time-dashboard-compact-panel {
+        height: 500px;
+        min-height: 500px;
+        max-height: 500px;
+    }
+
+    #vistaDashboardCumplimiento .time-dashboard-person-card-body,
+    #vistaDashboardCumplimiento .time-dashboard-chart-card-body,
+    #vistaDashboardCumplimiento .time-dashboard-donut-body {
+        height: calc(500px - 61px);
+    }
+
+    #vistaDashboardCumplimiento .time-dashboard-chart-scroll {
+        height: 385px;
+        max-height: 385px;
+    }
+
+    #vistaDashboardCumplimiento .time-dashboard-donut-body canvas {
+        height: 385px !important;
+        max-height: 385px !important;
+    }
+}
+
+
+/* ==============================================================
+   TENDENCIA - SELECCIÓN DE ÁREA
+   ============================================================== */
+
+#vistaDashboardCumplimiento .time-dashboard-trend-body canvas {
+    cursor: default;
+}
+
+#vistaDashboardCumplimiento .time-dashboard-trend-body {
+    user-select: none;
+}
+
+
+/* ==============================================================
+   DASHBOARD CUMPLIMIENTO V4
+   ============================================================== */
+
+/* Botón para restablecer la selección de Tendencia */
+#vistaDashboardCumplimiento .time-dashboard-clear-filter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 6px 12px;
+    border: 1px solid rgba(33, 22, 111, .20);
+    border-radius: 999px;
+    background: #ffffff;
+    color: #21166f;
+    font-size: .78rem;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: 0 3px 10px rgba(33, 22, 111, .06);
+    transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease, background .16s ease, color .16s ease;
+}
+
+    #vistaDashboardCumplimiento .time-dashboard-clear-filter:hover:not(:disabled) {
+        transform: translateY(-1px);
+        border-color: #2F80ED;
+        background: #f7faff;
+        color: #2F80ED;
+        box-shadow: 0 6px 14px rgba(47, 128, 237, .12);
+    }
+
+    #vistaDashboardCumplimiento .time-dashboard-clear-filter.active {
+        border-color: rgba(47, 128, 237, .35);
+        background: rgba(47, 128, 237, .08);
+        color: #2F80ED;
+    }
+
+    #vistaDashboardCumplimiento .time-dashboard-clear-filter:disabled {
+        opacity: .45;
+        cursor: not-allowed;
+        box-shadow: none;
+    }
+
+/*
+ * Horas cargadas por Área:
+ * mayor anchura útil para etiquetas y separación vertical.
+ */
+#vistaDashboardCumplimiento .time-dashboard-chart-card-body {
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+#vistaDashboardCumplimiento .time-dashboard-chart-scroll {
+    height: 438px;
+    max-height: 438px;
+    overflow-y: auto;
+    overflow-x: auto;
+}
+
+    #vistaDashboardCumplimiento .time-dashboard-chart-scroll canvas {
+        min-width: 620px;
+    }
+
+
+@media (max-width: 767.98px) {
+    #vistaDashboardCumplimiento .time-dashboard-clear-filter {
+        width: 100%;
+        margin-top: 2px;
+    }
+}
+
+
+/* ==============================================================
+   DASHBOARD CUMPLIMIENTO V5
+   ============================================================== */
+
+/* La gráfica de áreas utiliza únicamente desplazamiento vertical. */
+#vistaDashboardCumplimiento .time-dashboard-chart-scroll {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+}
+
+    #vistaDashboardCumplimiento .time-dashboard-chart-scroll canvas {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+
+/* Un poco más de respiración para etiquetas y porcentajes de Tendencia. */
+#vistaDashboardCumplimiento .time-dashboard-trend-body {
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+
+/* ==============================================================
+   DASHBOARD CUMPLIMIENTO V6 - AJUSTE FINO TENDENCIA
+   ============================================================== */
+
+#vistaDashboardCumplimiento .time-dashboard-trend-body {
+    padding-top: 28px;
+    padding-bottom: 16px;
+}
+
+    #vistaDashboardCumplimiento .time-dashboard-trend-body canvas {
+        height: 338px !important;
+    }
+
+
+/* ==============================================================
+   DASHBOARD CUMPLIMIENTO V7
+   ============================================================== */
+
+/* Horas cargadas por Área: más separación vertical entre filas */
+#vistaDashboardCumplimiento .time-dashboard-chart-scroll {
+    padding-top: 8px;
+    padding-bottom: 8px;
+}
+
+/*
+ * Distribución de Horas:
+ * permitir espacio real alrededor de la dona para que las etiquetas
+ * externas siempre se vean completas.
+ */
+#vistaDashboardCumplimiento .time-dashboard-donut-body {
+    overflow: hidden !important;
+    padding-left: 18px !important;
+    padding-right: 18px !important;
+}
+
+    #vistaDashboardCumplimiento .time-dashboard-donut-body canvas {
+        max-width: 100% !important;
+    }
+
+
+/* ==============================================================
+   DASHBOARD CUMPLIMIENTO V8 - SCROLL VERTICAL REAL POR ÁREA
+   ============================================================== */
+
+/*
+ * El contenedor exterior mantiene una altura ejecutiva y hace scroll.
+ * El contenedor interior crece según el número de áreas.
+ * Así Chart.js ya no comprime todas las barras en 438px.
+ */
+#vistaDashboardCumplimiento .time-dashboard-chart-scroll {
+    width: 100%;
+    height: 438px;
+    max-height: 438px;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 8px 6px 8px 0;
+    scrollbar-gutter: stable;
+}
+
+#vistaDashboardCumplimiento .time-dashboard-chart-content {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+    #vistaDashboardCumplimiento .time-dashboard-chart-content canvas {
+        display: block;
+        width: 100% !important;
+        height: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        min-height: 0 !important;
+    }
+
+/* Scrollbar discreto */
+#vistaDashboardCumplimiento .time-dashboard-chart-scroll::-webkit-scrollbar {
+    width: 7px;
+}
+
+#vistaDashboardCumplimiento .time-dashboard-chart-scroll::-webkit-scrollbar-thumb {
+    background: rgba(33, 22, 107, .28);
+    border-radius: 999px;
+}
+
+#vistaDashboardCumplimiento .time-dashboard-chart-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+
+/* ==============================================================
+   DASHBOARD CUMPLIMIENTO V9 - ÁREAS MÁS COMPACTAS
+   ============================================================== */
+
+/*
+ * Conservamos el scroll vertical real, pero mostramos más áreas
+ * simultáneamente reduciendo el espacio de cada fila.
+ */
+#vistaDashboardCumplimiento .time-dashboard-chart-scroll {
+    height: 455px;
+    max-height: 455px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+}
+
+#vistaDashboardCumplimiento .time-dashboard-chart-card-body {
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+#vistaDashboardCumplimiento .time-dashboard-chart-content canvas {
+    width: 100% !important;
+}
+
+
+/* ==============================================================
+   DASHBOARD CUMPLIMIENTO V10 - TOOLTIP ORDENADO
+   ============================================================== */
+
+#vistaDashboardCumplimiento .time-dashboard-chart-content {
+    padding-top: 3px;
+    padding-bottom: 3px;
+}
+
+#vistaDashboardCumplimiento .time-dashboard-chart-scroll {
+    scroll-padding-top: 16px;
+    scroll-padding-bottom: 16px;
+}
+
+
+/* ==============================================================
+   DASHBOARD CUMPLIMIENTO V11 - GRÁFICA ÁREA ESTABLE
+   ============================================================== */
+
+#vistaDashboardCumplimiento .time-dashboard-chart-content {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+#vistaDashboardCumplimiento .time-dashboard-chart-scroll {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+}

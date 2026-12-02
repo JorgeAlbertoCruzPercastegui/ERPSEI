@@ -586,28 +586,43 @@ namespace ERPSEI.Services.Adquisiciones
         // CONSULTA PRIVADA POR ÁREA
         // =====================================================
 
-        private async Task<
-            List<AdqConfiguracionAprobacionPresupuestal>>
+
+        private async Task<List<AdqConfiguracionAprobacionPresupuestal>>
             ConsultarConfiguracionAsync(
                 int areaId,
                 CancellationToken cancellationToken)
         {
+            // Prioridad: configuración específica del área.
+            var configuracionArea = await _context
+                .AdqConfiguracionAprobacionPresupuestal
+                .AsNoTracking()
+                .Where(x =>
+                    EF.Property<int?>(x, "AreaId") == areaId &&
+                    x.Activo &&
+                    !x.Eliminado)
+                .OrderBy(x => x.Orden)
+                .ToListAsync(cancellationToken);
+
+            if (configuracionArea.Count > 0)
+            {
+                // No mezclar niveles específicos con generales:
+                // la validación posterior determinará si está completa.
+                return configuracionArea;
+            }
+
+            // Compatibilidad con las configuraciones existentes
+            // de producción, anteriores a HU6.
             return await _context
                 .AdqConfiguracionAprobacionPresupuestal
                 .AsNoTracking()
                 .Where(x =>
-                    EF.Property<int?>(
-                        x,
-                        "AreaId"
-                    ) == areaId &&
+                    EF.Property<int?>(x, "AreaId") == null &&
                     x.Activo &&
-                    !x.Eliminado
-                )
+                    !x.Eliminado)
                 .OrderBy(x => x.Orden)
-                .ToListAsync(
-                    cancellationToken
-                );
+                .ToListAsync(cancellationToken);
         }
+
 
         // =====================================================
         // VALIDACIÓN INTERNA DEL FLUJO
