@@ -4314,39 +4314,90 @@ namespace ERPSEI.Areas.ERP.Pages
         public async Task<JsonResult> OnGetAvisoVacacionesPorVencerAsync()
         {
             var userEmail = User.Identity?.Name;
-            var usuario = await userManager.FindByNameWithEmpleadoAsync(userEmail);
+
+            var usuario = await userManager
+                .FindByNameWithEmpleadoAsync(userEmail);
 
             if (usuario?.Empleado == null)
+            {
                 return new JsonResult(new { mostrar = false });
+            }
 
             var empleado = usuario.Empleado;
+
             var fechaHoy = DateTime.Today;
+
             var fechaIngreso = empleado.FechaIngreso.Date;
 
-            var periodos = await ObtenerPeriodosVacacionesConSaldoAsync(
-                empleado.Id,
-                fechaIngreso,
-                fechaHoy);
+            // Obtener el saldo real del colaborador.
+            decimal saldoReal =
+                await OnGetObtenerDiasDisponiblesInternoAsync(
+                    empleado.Id
+                );
+
+            if (saldoReal <= 0m)
+            {
+                return new JsonResult(new { mostrar = false });
+            }
+
+            // Obtener los periodos vacacionales.
+            var periodos =
+                await ObtenerPeriodosVacacionesConSaldoAsync(
+                    empleado.Id,
+                    fechaIngreso,
+                    fechaHoy
+                );
 
             var periodoPorVencer = periodos
                 .Where(p =>
                     p.EstaVigente &&
                     p.DiasDisponibles > 0 &&
                     (p.FechaVencimiento - fechaHoy).TotalDays >= 0 &&
-                    (p.FechaVencimiento - fechaHoy).TotalDays <= 90)
+                    (p.FechaVencimiento - fechaHoy).TotalDays <= 90
+                )
                 .OrderBy(p => p.FechaVencimiento)
                 .FirstOrDefault();
 
             if (periodoPorVencer == null)
+            {
                 return new JsonResult(new { mostrar = false });
+            }
+
+            // El aviso nunca debe superar el saldo real.
+            decimal diasPorVencer = Math.Min(
+                periodoPorVencer.DiasDisponibles,
+                saldoReal
+            );
+
+            if (diasPorVencer <= 0m)
+            {
+                return new JsonResult(new { mostrar = false });
+            }
+
+            // Un saldo importado no identifica necesariamente
+            // el periodo al que pertenecen sus días restantes.
+            bool tieneSaldoImportado =
+                empleado.SaldoVacacionesImportado.HasValue;
+
+            string mensaje = tieneSaldoImportado
+                ? $"Tienes hasta {diasPorVencer:0.##} día(s) de vacaciones " +
+                  $"que podrían vencer el " +
+                  $"{periodoPorVencer.FechaVencimiento:dd/MM/yyyy}. " +
+                  $"Consulta con Talento Humano la vigencia de tu saldo."
+                : $"Tienes {diasPorVencer:0.##} día(s) de vacaciones " +
+                  $"del año {periodoPorVencer.Anio} próximos a vencer. " +
+                  $"Fecha límite: " +
+                  $"{periodoPorVencer.FechaVencimiento:dd/MM/yyyy}.";
 
             return new JsonResult(new
             {
                 mostrar = true,
-                dias = periodoPorVencer.DiasDisponibles,
-                fechaVencimiento = periodoPorVencer.FechaVencimiento.ToString("dd/MM/yyyy"),
+                dias = diasPorVencer,
+                fechaVencimiento =
+                    periodoPorVencer.FechaVencimiento
+                        .ToString("dd/MM/yyyy"),
                 anio = periodoPorVencer.Anio,
-                mensaje = $"Tienes {periodoPorVencer.DiasDisponibles:0.##} día(s) de vacaciones del año {periodoPorVencer.Anio} próximos a vencer. Debes tomarlos antes del {periodoPorVencer.FechaVencimiento:dd/MM/yyyy}, ya que se resetearán conforme a las políticas de SEI."
+                mensaje
             });
         }
 

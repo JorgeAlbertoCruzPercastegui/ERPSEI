@@ -3116,63 +3116,63 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 1,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 37, 38, 720, DateTimeKind.Local).AddTicks(5966),
+                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3512),
                             Nombre = "Manuales"
                         },
                         new
                         {
                             Id = 2,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 37, 38, 720, DateTimeKind.Local).AddTicks(5984),
+                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3528),
                             Nombre = "Procedimientos"
                         },
                         new
                         {
                             Id = 3,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 37, 38, 720, DateTimeKind.Local).AddTicks(5986),
+                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3529),
                             Nombre = "Políticas"
                         },
                         new
                         {
                             Id = 4,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 37, 38, 720, DateTimeKind.Local).AddTicks(5986),
+                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3530),
                             Nombre = "Reglamentos"
                         },
                         new
                         {
                             Id = 5,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 37, 38, 720, DateTimeKind.Local).AddTicks(5987),
+                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3531),
                             Nombre = "Formatos"
                         },
                         new
                         {
                             Id = 6,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 37, 38, 720, DateTimeKind.Local).AddTicks(5988),
+                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3532),
                             Nombre = "Diagramas"
                         },
                         new
                         {
                             Id = 7,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 37, 38, 720, DateTimeKind.Local).AddTicks(5989),
+                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3533),
                             Nombre = "Referencias Normativas"
                         },
                         new
                         {
                             Id = 9,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 37, 38, 720, DateTimeKind.Local).AddTicks(5990),
+                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3534),
                             Nombre = "Manuales de Capacitación"
                         },
                         new
                         {
                             Id = 10,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 37, 38, 720, DateTimeKind.Local).AddTicks(5991),
+                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3534),
                             Nombre = "Otros"
                         });
                 });
@@ -12140,7 +12140,7 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 1,
                             AniosAntiguedad = 1.0m,
-                            DiasAguinaldo = 15.0m,
+                            DiasAguinaldo = 20.0m,
                             DiasVacaciones = 12.0m,
                             Orden = 1,
                             PoliticaVacacionId = 1,
@@ -12150,7 +12150,7 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 2,
                             AniosAntiguedad = 2.0m,
-                            DiasAguinaldo = 15.0m,
+                            DiasAguinaldo = 20.0m,
                             DiasVacaciones = 14.0m,
                             Orden = 2,
                             PoliticaVacacionId = 1,
@@ -12160,7 +12160,7 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 3,
                             AniosAntiguedad = 3.0m,
-                            DiasAguinaldo = 15.0m,
+                            DiasAguinaldo = 20.0m,
                             DiasVacaciones = 16.0m,
                             Orden = 3,
                             PoliticaVacacionId = 1,
@@ -12170,7 +12170,7 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 4,
                             AniosAntiguedad = 4.0m,
-                            DiasAguinaldo = 15.0m,
+                            DiasAguinaldo = 20.0m,
                             DiasVacaciones = 18.0m,
                             Orden = 4,
                             PoliticaVacacionId = 1,
@@ -12180,7 +12180,7 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 5,
                             AniosAntiguedad = 5.0m,
-                            DiasAguinaldo = 15.0m,
+                            DiasAguinaldo = 20.0m,
                             DiasVacaciones = 20.0m,
                             Orden = 5,
                             PoliticaVacacionId = 1,
@@ -12190,7 +12190,7 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 6,
                             AniosAntiguedad = 6.0m,
-                            DiasAguinaldo = 15.0m,
+                            DiasAguinaldo = 20.0m,
                             DiasVacaciones = 22.0m,
                             Orden = 6,
                             PoliticaVacacionId = 1,
@@ -12200,7 +12200,7 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 7,
                             AniosAntiguedad = 11.0m,
-                            DiasAguinaldo = 15.0m,
+                            DiasAguinaldo = 20.0m,
                             DiasVacaciones = 24.0m,
                             Orden = 7,
                             PoliticaVacacionId = 1,
@@ -12210,7 +12210,7 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 8,
                             AniosAntiguedad = 16.0m,
-                            DiasAguinaldo = 15.0m,
+                            DiasAguinaldo = 20.0m,
                             DiasVacaciones = 26.0m,
                             Orden = 8,
                             PoliticaVacacionId = 1,
@@ -12220,7 +12220,7 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 9,
                             AniosAntiguedad = 21.0m,
-                            DiasAguinaldo = 15.0m,
+                            DiasAguinaldo = 20.0m,
                             DiasVacaciones = 28.0m,
                             Orden = 9,
                             PoliticaVacacionId = 1,
@@ -12230,7 +12230,7 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 10,
                             AniosAntiguedad = 26.0m,
-                            DiasAguinaldo = 15.0m,
+                            DiasAguinaldo = 20.0m,
                             DiasVacaciones = 30.0m,
                             Orden = 10,
                             PoliticaVacacionId = 1,
@@ -12240,7 +12240,7 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 11,
                             AniosAntiguedad = 31.0m,
-                            DiasAguinaldo = 15.0m,
+                            DiasAguinaldo = 20.0m,
                             DiasVacaciones = 32.0m,
                             Orden = 11,
                             PoliticaVacacionId = 1,
@@ -12250,7 +12250,7 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 12,
                             AniosAntiguedad = 36.0m,
-                            DiasAguinaldo = 15.0m,
+                            DiasAguinaldo = 20.0m,
                             DiasVacaciones = 34.0m,
                             Orden = 12,
                             PoliticaVacacionId = 1,
