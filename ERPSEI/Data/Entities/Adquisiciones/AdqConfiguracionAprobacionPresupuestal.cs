@@ -12,7 +12,8 @@ namespace ERPSEI.Data.Entities.Adquisiciones
         public int Orden { get; set; }
         [Required, StringLength(100)] public string TipoEtapa { get; set; } = string.Empty;
         [Required, StringLength(150)] public string NombreEtapa { get; set; } = string.Empty;
-        [Required, StringLength(450)] public string UsuarioResponsableId { get; set; } = string.Empty;
+        // HU7: los niveles omitidos no tienen responsable obligatorio.
+        [StringLength(450)] public string? UsuarioResponsableId { get; set; }
         [StringLength(450)] public string? UsuarioAsistenteId { get; set; }
         public bool AsistenteRecibeCopia { get; set; }
         public int? RecibirCopiaDesdeOrden { get; set; }

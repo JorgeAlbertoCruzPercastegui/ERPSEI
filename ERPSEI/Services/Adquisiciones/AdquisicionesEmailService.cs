@@ -51,7 +51,7 @@ namespace ERPSEI.Services.Adquisiciones
             var asunto = $"INTRANET | Solicitud de pago disponible | {datos.Folio}";
             var html = $@"<html lang=""es""><body style=""font-family:Arial;color:#21166f"">
                 <h2>Nueva solicitud de pago recibida</h2>
-                <p>El documento cuenta con cuatro firmas y se encuentra disponible en la bandeja central.</p>
+                <p>El documento cuenta con todas las firmas requeridas y se encuentra disponible en la bandeja central.</p>
                 <p><b>Folio:</b> {H(datos.Folio)}<br/><b>Solicitud:</b> {H(datos.Titulo)}<br/>
                 <b>Área:</b> {H(datos.AreaSolicitante)}<br/><b>Importe:</b> {datos.Total:N2} {H(datos.Moneda)}<br/>
                 <b>Generación:</b> {datos.FechaGeneracion:dd/MM/yyyy HH:mm}</p>
@@ -77,6 +77,9 @@ namespace ERPSEI.Services.Adquisiciones
             {
                 return;
             }
+
+            var avanceHu7 = await ObtenerAvanceHu7Async(solicitudId, ordenEtapa);
+            if (avanceHu7.Total == 0) return;
 
             string folio =
                 WebUtility.HtmlEncode(
@@ -209,7 +212,7 @@ namespace ERPSEI.Services.Adquisiciones
                             </td>
 
                             <td style=""padding:8px 0;font-weight:600;color:#111827;"">
-                                {ordenEtapa} de 4 etapas completadas
+                                {avanceHu7.Completadas} de {avanceHu7.Total} etapas completadas
                             </td>
                         </tr>
 
@@ -267,6 +270,9 @@ namespace ERPSEI.Services.Adquisiciones
             {
                 return;
             }
+
+            var avanceHu7 = await ObtenerAvanceHu7Async(solicitudId, null);
+            if (avanceHu7.Total == 0) return;
 
             string folio =
                 WebUtility.HtmlEncode(
@@ -337,7 +343,7 @@ namespace ERPSEI.Services.Adquisiciones
                 <div style=""margin:22px 0;padding:18px;border:1px solid #cfe8db;border-radius:10px;background:#f2fbf6;"">
 
                     <div style=""margin-bottom:6px;color:#198754;font-size:16px;font-weight:700;"">
-                        ✓ 4 de 4 etapas aprobadas
+                        ✓ {avanceHu7.Completadas} de {avanceHu7.Total} etapas aprobadas
                     </div>
 
                     <div style=""color:#52605a;font-size:13px;"">
@@ -1298,6 +1304,9 @@ namespace ERPSEI.Services.Adquisiciones
                     .FirstOrDefaultAsync();
 
 
+            var avanceHu7 = await ObtenerAvanceHu7Async(solicitudId, ordenEtapa);
+            if (avanceHu7.Total == 0) return;
+
             string nombreAprobador =
                 !string.IsNullOrWhiteSpace(
                     aprobador.UserName
@@ -1581,7 +1590,7 @@ namespace ERPSEI.Services.Adquisiciones
                                 font-weight:600;
                                 color:#111827;
                             "">
-                                Nivel {ordenEtapa} de 4
+                                Nivel {ordenEtapa} · etapa {avanceHu7.Posicion} de {avanceHu7.Total}
                             </td>
                         </tr>
 
@@ -1653,6 +1662,20 @@ namespace ERPSEI.Services.Adquisiciones
                 asunto,
                 html
             );
+        }
+
+        private async Task<(int Total, int Completadas, int Posicion)> ObtenerAvanceHu7Async(int solicitudId, int? orden)
+        {
+            var aprobacionId = await _context.AdqAprobacionesPresupuestales.AsNoTracking()
+                .Where(x => x.SolicitudId == solicitudId && !x.Eliminado)
+                .OrderByDescending(x => x.Id).Select(x => (int?)x.Id).FirstOrDefaultAsync();
+            if (!aprobacionId.HasValue) return (0, 0, 0);
+            var etapas = await _context.AdqAprobacionesPresupuestalesDetalle.AsNoTracking()
+                .Where(x => x.AprobacionPresupuestalId == aprobacionId.Value && !x.Eliminado)
+                .OrderBy(x => x.Orden).ToListAsync();
+            if (!await AdquisicionesFlujoPresupuestalHu7.ValidarEtapasAsync(_context, solicitudId, aprobacionId.Value, etapas)) return (0, 0, 0);
+            return (etapas.Count, etapas.Count(x => x.Estatus == "Aprobada"),
+                orden.HasValue ? etapas.FindIndex(x => x.Orden == orden.Value) + 1 : etapas.Count);
         }
 
         private string ConstruirEnlaceAprobacion(int solicitudId)

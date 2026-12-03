@@ -6520,6 +6520,13 @@ document.addEventListener(
                 </td>
 
 
+                <td class="text-center">
+                    <div class="form-check form-switch d-inline-flex align-items-center gap-2">
+                        <input type="checkbox" class="form-check-input adq-config-activo" role="switch"
+                               aria-label="Requerir nivel ${etapa.orden}" ${etapa.activo === true ? "checked" : ""}>
+                        <span class="small adq-config-estado"></span>
+                    </div>
+                </td>
                 <td>
 
                     <select
@@ -6589,6 +6596,7 @@ document.addEventListener(
                         fila
                     );
             }
+            actualizarNivelesRequeridosAdq();
         }
 
         const selectorAreaConfiguracionHu6 = document.getElementById("areaConfiguracionAprobadoresAdq");
@@ -6611,7 +6619,7 @@ document.addEventListener(
             etapasConfiguracionAprobadoresAdq = [];
             if (btnGuardarConfiguracionAprobadoresAdq) btnGuardarConfiguracionAprobadoresAdq.disabled = true;
             if (!areaIdHu6) {
-                tablaConfiguracionAprobadoresAdqBody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Selecciona un área.</td></tr>';
+                tablaConfiguracionAprobadoresAdqBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Selecciona un área.</td></tr>';
                 return;
             }
 
@@ -6619,7 +6627,7 @@ document.addEventListener(
                 `
             <tr>
 
-                <td colspan="5"
+                <td colspan="6"
                     class="text-center py-5">
 
                     <span class="spinner-border spinner-border-sm me-2"></span>
@@ -6706,7 +6714,7 @@ document.addEventListener(
                     `
                 <tr>
 
-                    <td colspan="5"
+                    <td colspan="6"
                         class="text-center py-5 text-danger">
 
                         <i class="bi bi-exclamation-triangle me-2"></i>
@@ -6751,59 +6759,31 @@ document.addEventListener(
                 }
             );
 
-        tablaConfiguracionAprobadoresAdqBody
-            ?.addEventListener(
-                "change",
-                function(
-                    event
-                ) {
-
-                    const elemento =
-                        event.target;
-
-
-                    if (
-                        !(elemento instanceof HTMLInputElement)
-                        ||
-                        !elemento.classList.contains(
-                            "adq-config-copia"
-                        )
-                    ) {
-                        return;
-                    }
-
-
-                    const fila =
-                        elemento.closest(
-                            "tr"
-                        );
-
-
-                    const select =
-                        fila?.querySelector(
-                            ".adq-config-copia-desde"
-                        );
-
-
-                    if (
-                        !(select instanceof HTMLSelectElement)
-                    ) {
-                        return;
-                    }
-
-
-                    select.disabled =
-                        !elemento.checked;
-
-
-                    if (
-                        !elemento.checked
-                    ) {
-                        select.value =
-                            "";
-                    }
+        // HU7: habilitar controles y limitar las copias a niveles participantes.
+        function actualizarNivelesRequeridosAdq() {
+            const filas = Array.from(tablaConfiguracionAprobadoresAdqBody?.querySelectorAll("tr[data-orden]") ?? []);
+            const activos = new Set(filas.filter(f => f.querySelector(".adq-config-activo")?.checked).map(f => Number(f.dataset.orden)));
+            for (const fila of filas) {
+                const activo = activos.has(Number(fila.dataset.orden));
+                const copia = fila.querySelector(".adq-config-copia");
+                const desde = fila.querySelector(".adq-config-copia-desde");
+                fila.querySelector(".adq-config-estado").textContent = activo ? "Sí" : "Omitido";
+                fila.classList.toggle("table-secondary", !activo);
+                fila.querySelector(".adq-config-responsable").disabled = !activo;
+                fila.querySelector(".adq-config-asistente").disabled = !activo;
+                copia.disabled = !activo;
+                desde.disabled = !activo || !copia.checked;
+                for (const opcion of desde.options) {
+                    opcion.disabled = !!opcion.value && !activos.has(Number(opcion.value));
                 }
-            );
+                if (desde.value && !activos.has(Number(desde.value))) desde.value = "";
+                if (!copia.checked) desde.value = "";
+            }
+        }
+
+        tablaConfiguracionAprobadoresAdqBody?.addEventListener("change", event => {
+            if (event.target.matches(".adq-config-activo, .adq-config-copia")) actualizarNivelesRequeridosAdq();
+        });
 
         function obtenerConfiguracionAprobadoresFormularioAdq() {
 
@@ -6855,27 +6835,24 @@ document.addEventListener(
                     );
 
 
+                const activo = fila.querySelector(".adq-config-activo")?.checked === true;
+
                 resultado.push(
                     {
                         orden,
+                        activo,
 
                         usuarioResponsableId:
-                            responsable?.value
-                            ||
-                            null,
+                            activo ? (responsable?.value || null) : null,
 
                         usuarioAsistenteId:
-                            asistente?.value
-                            ||
-                            null,
+                            activo ? (asistente?.value || null) : null,
 
                         asistenteRecibeCopia:
-                            copia?.checked
-                            ??
-                            false,
+                            activo && copia?.checked === true,
 
                         recibirCopiaDesdeOrden:
-                            copia?.checked
+                            activo && copia?.checked
                                 &&
                                 copiaDesde?.value
                                 ? Number(
@@ -6916,9 +6893,20 @@ document.addEventListener(
                     }
 
 
+                    const activas = etapas.filter(x => x.activo);
+                    if (!activas.length) {
+                        mostrarAdvertenciaAdq("Nivel requerido", "Habilita al menos un nivel de aprobación.");
+                        return;
+                    }
+                    const responsables = activas.map(x => x.usuarioResponsableId).filter(Boolean);
+                    if (new Set(responsables).size !== responsables.length) {
+                        mostrarAdvertenciaAdq("Responsables duplicados", "Los responsables de los niveles habilitados deben ser distintos.");
+                        return;
+                    }
+
                     for (
                         const etapa
-                        of etapas
+                        of activas
                     ) {
 
                         if (
@@ -21300,7 +21288,7 @@ document.addEventListener(
 
                             <div>
                                 El documento utilizará la información previamente registrada
-                                y las cuatro firmas de aprobación presupuestal.
+                                y las firmas requeridas de aprobación presupuestal.
                             </div>
 
                         </div>

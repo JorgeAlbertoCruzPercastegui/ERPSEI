@@ -942,7 +942,6 @@ namespace ERPSEI.Data.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("UsuarioResponsableId")
-                        .IsRequired()
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
@@ -3116,63 +3115,63 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 1,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2267),
+                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7891),
                             Nombre = "Manuales"
                         },
                         new
                         {
                             Id = 2,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2283),
+                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7915),
                             Nombre = "Procedimientos"
                         },
                         new
                         {
                             Id = 3,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2284),
+                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7919),
                             Nombre = "Políticas"
                         },
                         new
                         {
                             Id = 4,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2285),
+                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7920),
                             Nombre = "Reglamentos"
                         },
                         new
                         {
                             Id = 5,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2286),
+                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7922),
                             Nombre = "Formatos"
                         },
                         new
                         {
                             Id = 6,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2286),
+                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7923),
                             Nombre = "Diagramas"
                         },
                         new
                         {
                             Id = 7,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2287),
+                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7924),
                             Nombre = "Referencias Normativas"
                         },
                         new
                         {
                             Id = 9,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2288),
+                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7926),
                             Nombre = "Manuales de Capacitación"
                         },
                         new
                         {
                             Id = 10,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2289),
+                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7927),
                             Nombre = "Otros"
                         });
                 });

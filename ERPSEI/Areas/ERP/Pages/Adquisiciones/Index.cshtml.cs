@@ -1240,6 +1240,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
         public class ConfiguracionAprobacionPresupuestalInput
         {
+            public bool? Activo { get; set; }
             public int Orden
             {
                 get;
@@ -1640,18 +1641,13 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
 
             if (
-                etapas.Count !=
-                4
-                ||
-                etapas.Any(
-                    x =>
-                        x.Estatus !=
-                            "Aprobada"
-                )
+                !solicitudPago.AprobacionPresupuestalId.HasValue ||
+                !await AdquisicionesFlujoPresupuestalHu7.ValidarEtapasAsync(_context, solicitudPago.SolicitudId, solicitudPago.AprobacionPresupuestalId.Value, etapas) ||
+                !AdquisicionesFlujoPresupuestalHu7.EtapasAprobadas(etapas)
             )
             {
                 throw new InvalidOperationException(
-                    "El flujo presupuestal no contiene las cuatro aprobaciones requeridas."
+                    "El flujo presupuestal no contiene todas las aprobaciones requeridas."
                 );
             }
 
@@ -1680,9 +1676,6 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             )
                             &&
                             !x.Eliminado
-                            &&
-                            x.Decision ==
-                                "APROBAR"
                     )
                     .OrderBy(
                         x =>
@@ -1692,12 +1685,11 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
 
             if (
-                firmas.Count !=
-                4
+                !AdquisicionesFlujoPresupuestalHu7.FirmasValidas(etapas, firmas)
             )
             {
                 throw new InvalidOperationException(
-                    "No se encontraron las cuatro firmas de aprobación."
+                    "No se encontraron las firmas de aprobación requeridas."
                 );
             }
 
@@ -2090,29 +2082,21 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                                                                 .Bold();
 
                                                             table.Cell()
-                                                                .Row(
-                                                                    row =>
+                                                                .Column(opciones =>
+                                                                {
+                                                                    opciones.Item().Row(row =>
                                                                     {
-                                                                        row.Spacing(
-                                                                            7
-                                                                        );
-
-                                                                        row.AutoItem()
-                                                                            .Text(
-                                                                                $"Transferencia [{Marca(solicitudPago.FormaPago == "Transferencia")}]"
-                                                                            );
-
-                                                                        row.AutoItem()
-                                                                            .Text(
-                                                                                $"Efectivo [{Marca(solicitudPago.FormaPago == "Efectivo")}]"
-                                                                            );
-
-                                                                        row.AutoItem()
-                                                                            .Text(
-                                                                                $"Cheque [{Marca(solicitudPago.FormaPago == "Cheque")}]"
-                                                                            );
-                                                                    }
-                                                                );
+                                                                        row.Spacing(4);
+                                                                        row.RelativeItem().Text($"Transferencia [{Marca(solicitudPago.FormaPago == "Transferencia")}]");
+                                                                        row.RelativeItem().Text($"Efectivo [{Marca(solicitudPago.FormaPago == "Efectivo")}]");
+                                                                    });
+                                                                    opciones.Item().Row(row =>
+                                                                    {
+                                                                        row.Spacing(4);
+                                                                        row.RelativeItem().Text($"Cheque [{Marca(solicitudPago.FormaPago == "Cheque")}]");
+                                                                        row.RelativeItem().Text($"Crédito [{Marca(solicitudPago.FormaPago == "Crédito")}]");
+                                                                    });
+                                                                });
 
 
                                                             table.Cell()
@@ -2676,11 +2660,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                                                     .Row(
                                                         row =>
                                                         {
-                                                            for (
-                                                                int orden = 1;
-                                                                orden <= 4;
-                                                                orden++
-                                                            )
+                                                            foreach (int orden in etapas.Select(x => x.Orden))
                                                             {
                                                                 int ordenActual =
                                                                     orden;
@@ -3424,7 +3404,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 return BadRequest(new { success = false, message = "Indica la parcialidad y la referencia del pago." });
 
             if (await AdquisicionesIntegridadPago.ObtenerPdfValidadoAsync(_context, input.SolicitudId, HttpContext.RequestAborted) == null)
-                return StatusCode(409, new { success = false, message = "La solicitud no cuenta con un PDF y cuatro evidencias de firma válidas." });
+                return StatusCode(409, new { success = false, message = "La solicitud no cuenta con un PDF y todas las evidencias de firma requeridas y válidas." });
 
             string referencia = input.ReferenciaPago.Trim();
             if (referencia.Length < 3 || referencia.Length > 250)
@@ -4610,6 +4590,9 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 &&
                 formaPago !=
                     "Cheque"
+                &&
+                formaPago !=
+                    "Crédito"
             )
             {
                 return new JsonResult(
@@ -5481,6 +5464,9 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 &&
                 formaPago !=
                     "Cheque"
+                &&
+                formaPago !=
+                    "Crédito"
             )
             {
                 return new JsonResult(
@@ -5543,7 +5529,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
 
             // =====================================================
-            // VALIDAR 4 ETAPAS APROBADAS
+            // VALIDAR ETAPAS REQUERIDAS APROBADAS
             // =====================================================
 
             List<AdqAprobacionPresupuestalDetalle> etapas =
@@ -5565,14 +5551,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
 
             if (
-                etapas.Count !=
-                4
-                ||
-                etapas.Any(
-                    x =>
-                        x.Estatus !=
-                            "Aprobada"
-                )
+                !await AdquisicionesFlujoPresupuestalHu7.ValidarEtapasAsync(_context, solicitud.Id, aprobacion.Id, etapas) ||
+                !AdquisicionesFlujoPresupuestalHu7.EtapasAprobadas(etapas)
             )
             {
                 return new JsonResult(
@@ -5580,7 +5560,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     {
                         success = false,
                         message =
-                            "Las cuatro etapas presupuestales deben estar aprobadas."
+                            "Todas las etapas presupuestales requeridas deben estar aprobadas."
                     }
                 )
                 {
@@ -5591,7 +5571,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
 
             // =====================================================
-            // VALIDAR 4 FIRMAS
+            // VALIDAR FIRMAS REQUERIDAS
             // =====================================================
 
             List<int> detalleIds =
@@ -5603,34 +5583,17 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     .ToList();
 
 
-            int totalFirmas =
-                await _context
-                    .AdqFirmasAprobacionesPresupuestales
-                    .AsNoTracking()
-                    .CountAsync(
-                        x =>
-                            detalleIds.Contains(
-                                x.AprobacionPresupuestalDetalleId
-                            )
-                            &&
-                            !x.Eliminado
-                            &&
-                            x.Decision ==
-                                "APROBAR"
-                    );
+            var firmasRequeridasHu7 = await _context.AdqFirmasAprobacionesPresupuestales.AsNoTracking()
+                .Where(x => detalleIds.Contains(x.AprobacionPresupuestalDetalleId) && !x.Eliminado).ToListAsync();
 
-
-            if (
-                totalFirmas !=
-                4
-            )
+            if (!AdquisicionesFlujoPresupuestalHu7.FirmasValidas(etapas, firmasRequeridasHu7))
             {
                 return new JsonResult(
                     new
                     {
                         success = false,
                         message =
-                            "No se encontraron las cuatro evidencias de firma."
+                            "No se encontraron las evidencias de firma requeridas."
                     }
                 )
                 {
@@ -6465,7 +6428,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             "SOLICITUD_PAGO_GENERADA",
 
                         Descripcion =
-                            "La Solicitud de Pago fue generada correctamente después de concluir las cuatro aprobaciones presupuestales.",
+                            "La Solicitud de Pago fue generada correctamente después de concluir todas las aprobaciones presupuestales requeridas.",
 
                         UsuarioId =
                             usuarioActual.Id,
@@ -6644,7 +6607,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             byte[]? archivo = await AdquisicionesIntegridadPago.ObtenerPdfValidadoAsync(
                 _context, solicitudId, HttpContext.RequestAborted);
             if (archivo == null)
-                return StatusCode(409, new { success = false, message = "El documento o sus cuatro evidencias de firma no superaron la validación." });
+                return StatusCode(409, new { success = false, message = "El documento o sus evidencias de firma requeridas no superaron la validación." });
 
             await RegistrarDescargaCentralHu6Async(solicitud, solicitudPago, usuarioActual.Id);
 
@@ -8753,8 +8716,6 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     .Where(
                         x =>
                             x.AreaId == areaId && !x.Eliminado
-                            &&
-                            x.Activo
                     )
                     .OrderBy(
                         x =>
@@ -8832,6 +8793,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             {
                                 orden =
                                     etapa.Orden,
+
+                                activo = existente?.Activo ?? true,
 
                                 tipoEtapa =
                                     etapa.TipoEtapa,
@@ -8967,7 +8930,11 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
             var idsFirmantes = (await _userManager.GetUsersInRoleAsync("Aprobador Adquisiciones"))
                 .Where(x => !x.IsBanned).Select(x => x.Id).ToHashSet();
-            if (request.Etapas.Any(x => x == null || x.UsuarioResponsableId == null || !idsFirmantes.Contains(x.UsuarioResponsableId)))
+            if (request.Etapas.Any(x => x == null || !x.Activo.HasValue))
+                return BadRequest(new { success = false, message = "Indica el estado de cada nivel." });
+            if (!request.Etapas.Any(x => x.Activo == true))
+                return BadRequest(new { success = false, message = "Debe existir al menos un nivel activo." });
+            if (request.Etapas.Any(x => x.Activo == true && (string.IsNullOrWhiteSpace(x.UsuarioResponsableId) || !idsFirmantes.Contains(x.UsuarioResponsableId))))
                 return BadRequest(new { success = false, message = "Cada responsable debe tener el rol Aprobador Adquisiciones vigente." });
 
             var ordenesEsperados =
@@ -9017,32 +8984,6 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             }
 
 
-            if (
-                request
-                    .Etapas
-                    .Any(
-                        x =>
-                            string.IsNullOrWhiteSpace(
-                                x.UsuarioResponsableId
-                            )
-                    )
-            )
-            {
-                return new JsonResult(
-                    new
-                    {
-                        success =
-                            false,
-
-                        message =
-                            "Debes asignar un responsable a las cuatro etapas."
-                    }
-                )
-                {
-                    StatusCode =
-                        StatusCodes.Status400BadRequest
-                };
-            }
 
 
             var responsablesDuplicados =
@@ -9050,13 +8991,13 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     .Etapas
                     .Where(
                         x =>
-                            !string.IsNullOrWhiteSpace(
+                            x.Activo == true && !string.IsNullOrWhiteSpace(
                                 x.UsuarioResponsableId
                             )
                     )
                     .GroupBy(
                         x =>
-                            x.UsuarioResponsableId
+                            x.UsuarioResponsableId, StringComparer.OrdinalIgnoreCase
                     )
                     .Any(
                         g =>
@@ -9089,6 +9030,14 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 var etapa in request.Etapas
             )
             {
+                if (etapa.Activo != true)
+                {
+                    etapa.UsuarioResponsableId = null;
+                    etapa.UsuarioAsistenteId = null;
+                    etapa.AsistenteRecibeCopia = false;
+                    etapa.RecibirCopiaDesdeOrden = null;
+                    continue;
+                }
                 if (
                     !string.IsNullOrWhiteSpace(
                         etapa.UsuarioAsistenteId
@@ -9148,6 +9097,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         etapa.RecibirCopiaDesdeOrden < 1
                         ||
                         etapa.RecibirCopiaDesdeOrden > 4
+                        || !request.Etapas.Any(x => x.Activo == true && x.Orden == etapa.RecibirCopiaDesdeOrden.Value)
                     )
                     {
                         return new JsonResult(
@@ -9333,7 +9283,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                                     definicion.Nombre,
 
                                 UsuarioResponsableId =
-                                    entrada.UsuarioResponsableId!,
+                                    entrada.UsuarioResponsableId,
 
                                 UsuarioAsistenteId =
                                     string.IsNullOrWhiteSpace(
@@ -9351,7 +9301,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                                         : null,
 
                                 Activo =
-                                    true,
+                                    entrada.Activo == true,
 
                                 FechaCreacion =
                                     ahora,
@@ -9382,7 +9332,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             definicion.Nombre;
 
                         registro.UsuarioResponsableId =
-                            entrada.UsuarioResponsableId!;
+                            entrada.UsuarioResponsableId;
 
                         registro.UsuarioAsistenteId =
                             string.IsNullOrWhiteSpace(
@@ -9400,7 +9350,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                                 : null;
 
                         registro.Activo =
-                            true;
+                            entrada.Activo == true;
 
                         registro.FechaModificacion =
                             ahora;
@@ -16692,7 +16642,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         .AsNoTracking()
                         .Where(
                             x =>
-                                x.AreaId == solicitud.AreaId && x.Activo
+                                x.AreaId == solicitud.AreaId
                                 &&
                                 !x.Eliminado
                                 &&
@@ -16712,8 +16662,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             // =====================================================
 
             if (
-                configuracionFlujo.Count !=
-                4
+                !configuracionFlujo.Select(x => x.Orden).SequenceEqual(new[] { 1, 2, 3, 4 })
             )
             {
                 return new JsonResult(
@@ -16732,41 +16681,13 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             }
 
 
-            for (
-                int orden = 1;
-                orden <= 4;
-                orden++
-            )
-            {
-                int total =
-                    configuracionFlujo.Count(
-                        x =>
-                            x.Orden ==
-                            orden
-                    );
-
-
-                if (
-                    total !=
-                    1
-                )
-                {
-                    return new JsonResult(
-                        new
-                        {
-                            success = false,
-
-                            message =
-                                $"La etapa presupuestal {orden} no se encuentra configurada correctamente."
-                        }
-                    )
-                    {
-                        StatusCode =
-                            StatusCodes.Status409Conflict
-                    };
-                }
-            }
-
+            configuracionFlujo = configuracionFlujo.Where(x => x.Activo).ToList();
+            if (configuracionFlujo.Count == 0 ||
+                configuracionFlujo.Select(x => x.UsuarioResponsableId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != configuracionFlujo.Count ||
+                configuracionFlujo.Any(x => x.AsistenteRecibeCopia &&
+                    (string.IsNullOrWhiteSpace(x.UsuarioAsistenteId) || !x.RecibirCopiaDesdeOrden.HasValue ||
+                     !configuracionFlujo.Any(y => y.Orden == x.RecibirCopiaDesdeOrden.Value))))
+                return StatusCode(409, new { success = false, message = "El flujo debe tener al menos un nivel activo, responsables distintos y copias vinculadas a niveles activos." });
 
             // =====================================================
             // VALIDAR RESPONSABLES
@@ -16787,7 +16708,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         success = false,
 
                         message =
-                            "Las cuatro etapas deben tener un responsable configurado."
+                            "Cada nivel activo debe tener un responsable configurado."
                     }
                 )
                 {
@@ -16870,21 +16791,22 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
 
             // =====================================================
-            // RESPONSABLE ACTUAL - NIVEL 1
+            // RESPONSABLE DEL PRIMER NIVEL ACTIVO
             // =====================================================
 
             AdqConfiguracionAprobacionPresupuestal
                 configuracionNivel1 =
-                    configuracionFlujo.Single(
-                        x =>
-                            x.Orden ==
-                            1
-                    );
+                    configuracionFlujo.First();
 
+
+            var firmantesVigentesHu7 = (await _userManager.GetUsersInRoleAsync("Aprobador Adquisiciones"))
+                .Where(x => !x.IsBanned).Select(x => x.Id).ToHashSet();
+            if (configuracionFlujo.Any(x => !firmantesVigentesHu7.Contains(x.UsuarioResponsableId!)))
+                return StatusCode(409, new { success = false, message = "Un responsable activo ya no tiene el rol de aprobador." });
 
             string usuarioNivel1 =
                 configuracionNivel1
-                    .UsuarioResponsableId;
+                    .UsuarioResponsableId!;
 
             DateTime ahora =
                 DateTime.Now;
@@ -16973,15 +16895,15 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             etapa.NombreEtapa,
 
                         UsuarioAprobadorId =
-                            etapa.UsuarioResponsableId,
+                            etapa.UsuarioResponsableId!,
 
                         Estatus =
-                            etapa.Orden == 1
+                            etapa.Orden == configuracionNivel1.Orden
                                 ? "Pendiente"
                                 : "EnEspera",
 
                         EsActual =
-                            etapa.Orden == 1,
+                            etapa.Orden == configuracionNivel1.Orden,
 
                         Comentario =
                             null,
@@ -17006,6 +16928,19 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     );
 
                 // =====================================================
+                // HU7: conservar las etapas exigidas independientemente de futuras configuraciones.
+                _context.AdqHistorial.Add(new AdqHistorial
+                {
+                    SolicitudId = solicitud.Id,
+                    UsuarioId = usuarioActual.Id,
+                    TipoEvento = AdquisicionesFlujoPresupuestalHu7.TipoEvento,
+                    Descripcion = AdquisicionesFlujoPresupuestalHu7.CrearManifiesto(aprobacionPresupuestal.Id, detallesAprobacion),
+                    EstatusAnteriorId = estatusAnterior,
+                    EstatusNuevoId = 12,
+                    FechaEvento = ahora,
+                    DireccionIp = ObtenerDireccionIp()
+                });
+
                 // SNAPSHOT DE ASISTENTES / OBSERVADORES
                 // =====================================================
 
@@ -17132,7 +17067,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
 
                 // =========================================================
-                // CORREO AL APROBADOR DEL NIVEL 1
+                // CORREO AL PRIMER APROBADOR ACTIVO
                 // =========================================================
 
                 try
@@ -17141,7 +17076,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         .NotificarAprobacionPendienteAsync(
                             solicitud.Id,
                             usuarioNivel1,
-                            1,
+                            configuracionNivel1.Orden,
                             configuracionNivel1.NombreEtapa
                         );
                 }
@@ -17155,7 +17090,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                      */
                     _logger.LogError(
                         exCorreo,
-                        "El flujo presupuestal de la solicitud {SolicitudId} fue iniciado, pero no fue posible enviar el correo al aprobador del nivel 1.",
+                        "El flujo presupuestal de la solicitud {SolicitudId} fue iniciado, pero no fue posible enviar el correo al primer aprobador activo.",
                         solicitud.Id
                     );
                 }
@@ -17615,6 +17550,14 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 };
             }
 
+
+            var etapasHu7 = await _context.AdqAprobacionesPresupuestalesDetalle.AsNoTracking()
+                .Where(x => x.AprobacionPresupuestalId == aprobacion.Id && !x.Eliminado).OrderBy(x => x.Orden).ToListAsync();
+            if (!await AdquisicionesFlujoPresupuestalHu7.ValidarEtapasAsync(_context, solicitud.Id, aprobacion.Id, etapasHu7, HttpContext.RequestAborted) ||
+                aprobacion.Estatus != "EnRevision" || etapasHu7.Count(x => x.EsActual) != 1 ||
+                etapasHu7.Any(x => x.Orden < detalleActual.Orden && x.Estatus != "Aprobada") ||
+                etapasHu7.Any(x => x.Orden > detalleActual.Orden && x.Estatus != "EnEspera"))
+                return StatusCode(409, new { success = false, message = "El flujo presupuestal no coincide con las etapas requeridas o su secuencia." });
 
             // =====================================================
             // VALIDAR FIRMA SELECCIONADA
@@ -18157,7 +18100,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
             await using var transaccion =
                 await _context.Database
-                    .BeginTransactionAsync();
+                    .BeginTransactionAsync(IsolationLevel.Serializable);
 
 
             bool snapshotCreado =
@@ -18203,6 +18146,17 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     };
                 }
 
+
+                var etapasActualesHu7 = await _context.AdqAprobacionesPresupuestalesDetalle.AsNoTracking()
+                    .Where(x => x.AprobacionPresupuestalId == aprobacion.Id && !x.Eliminado).OrderBy(x => x.Orden).ToListAsync();
+                if (!await AdquisicionesFlujoPresupuestalHu7.ValidarEtapasAsync(_context, solicitud.Id, aprobacion.Id, etapasActualesHu7, HttpContext.RequestAborted) ||
+                    etapasActualesHu7.Count(x => x.EsActual) != 1 ||
+                    etapasActualesHu7.Any(x => x.Orden < detalleActual.Orden && x.Estatus != "Aprobada") ||
+                    etapasActualesHu7.Any(x => x.Orden > detalleActual.Orden && x.Estatus != "EnEspera"))
+                {
+                    await transaccion.RollbackAsync();
+                    return StatusCode(409, new { success = false, message = "El flujo cambió antes de registrar la firma." });
+                }
 
                 bool firmaRegistradaDuranteProceso =
                     await _context

@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 
 namespace ERPSEI.Services.Adquisiciones
 {
-    // HU6: valida evidencias existentes, sin alterar el historial presupuestal.
+    // HU6 / HU7: valida todas las evidencias exigidas por el flujo asignado a la solicitud.
     public static class AdquisicionesIntegridadPago
     {
         public static async Task<byte[]?> ObtenerPdfValidadoAsync(
@@ -24,17 +24,15 @@ namespace ERPSEI.Services.Adquisiciones
             var etapas = await context.AdqAprobacionesPresupuestalesDetalle.AsNoTracking()
                 .Where(d => d.AprobacionPresupuestalId == aprobacion.Id && !d.Eliminado)
                 .OrderBy(d => d.Orden).ToListAsync(ct);
-            if (!etapas.Select(d => d.Orden).SequenceEqual(new[] { 1, 2, 3, 4 }) || etapas.Any(d => d.Estatus != "Aprobada" || d.EsActual || !d.FechaDecision.HasValue || string.IsNullOrWhiteSpace(d.UsuarioAprobadorId))) return null;
+            if (!await AdquisicionesFlujoPresupuestalHu7.ValidarEtapasAsync(context, solicitudId, aprobacion.Id, etapas, ct) ||
+                !AdquisicionesFlujoPresupuestalHu7.EtapasAprobadas(etapas)) return null;
             var ids = etapas.Select(d => d.Id).ToArray();
             var firmas = await context.AdqFirmasAprobacionesPresupuestales.AsNoTracking()
                 .Where(f => ids.Contains(f.AprobacionPresupuestalDetalleId) && !f.Eliminado).ToListAsync(ct);
-            if (firmas.Count != 4) return null;
+            if (!AdquisicionesFlujoPresupuestalHu7.FirmasValidas(etapas, firmas)) return null;
             foreach (var etapa in etapas)
             {
-                var evidencias = firmas.Where(f => f.AprobacionPresupuestalDetalleId == etapa.Id).ToList();
-                if (evidencias.Count != 1) return null;
-                var firma = evidencias[0];
-                if (firma.Decision != "APROBAR" || firma.OrdenEtapa != etapa.Orden || firma.UsuarioFirmanteId != etapa.UsuarioAprobadorId || string.IsNullOrWhiteSpace(firma.HashContextoFirmado)) return null;
+                var firma = firmas.Single(f => f.AprobacionPresupuestalDetalleId == etapa.Id);
                 var evidencia = await LeerValidadoAsync(firma.RutaFirmaSnapshot, firma.HashFirma,
                     Path.Combine("App_Data", "Adquisiciones", "FirmasAprobaciones", aprobacion.Id.ToString(), etapa.Id.ToString()), ct);
                 if (evidencia == null) return null;

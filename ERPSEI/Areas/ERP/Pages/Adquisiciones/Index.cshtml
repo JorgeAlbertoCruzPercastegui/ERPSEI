@@ -162,7 +162,7 @@
                                           Model.AbacPuedeCrear
                                               ? ""
                                               : "Opción bloqueada. No cuentas con el permiso de Crear correspondiente."
-                                                                                                                                                                                                                                  )">
+                                                                                                                                                                                                                                                                        )">
 
                     <button type="button"
                             id="btnNuevaSolicitudAdq"
@@ -174,7 +174,7 @@
                                                     !Model.AbacPuedeCrear
                                                         ? "pointer-events: none;"
                                                         : ""
-                                                                                                                                                                                                                                                                                                    )">
+                                                                                                                                                                                                                                                                                                                                                    )">
 
                         <i class="bi bi-plus-lg me-1"></i>
 
@@ -256,8 +256,8 @@
                                 </div>
 
                                 <div class="small text-muted">
-                                    Cada solicitud avanzará de Gerencia de Adquisiciones
-                                    hasta Dirección General / Socios.
+                                    Cada solicitud avanzará únicamente por los niveles habilitados, en orden ascendente.
+                                    Debe existir al menos un nivel requerido.
                                     Los asistentes configurados como copia podrán dar
                                     seguimiento sin aprobar ni declinar.
                                 </div>
@@ -269,7 +269,7 @@
                     </div>
 
 
-                    <div class="table-responsive adq-table-scroll-hu6" style="--adq-table-min: 1060px;" tabindex="0" role="region" aria-label="Configuración de aprobadores; desplaza horizontalmente si es necesario">
+                    <div class="table-responsive adq-table-scroll-hu6" style="--adq-table-min: 1175px;" tabindex="0" role="region" aria-label="Configuración de aprobadores; desplaza horizontalmente si es necesario">
 
                         <table class="table align-middle"
                                id="tablaConfiguracionAprobadoresAdq">
@@ -282,6 +282,7 @@
                                         Etapa
                                     </th>
 
+                                    <th class="text-center" style="min-width: 115px;">Requerido</th>
                                     <th style="min-width: 250px;">
                                         Responsable
                                     </th>
@@ -308,7 +309,7 @@
 
                                 <tr>
 
-                                    <td colspan="5"
+                                    <td colspan="6"
                                         class="text-center py-5 text-muted">
 
                                         <span class="spinner-border spinner-border-sm me-2"></span>
@@ -517,7 +518,7 @@
                                         Descargar
                                     </th>
 
-                                    <th class="text-center" title="Permite autoautorizar exclusivamente solicitudes propias; no sustituye las cuatro firmas">
+                                    <th class="text-center" title="Permite autoautorizar exclusivamente solicitudes propias; no sustituye las firmas requeridas">
                                         Autoautorizar
                                     </th>
                                     <th class="text-center">
@@ -855,7 +856,7 @@
         </section>
         <section class="adq-panel mb-4" id="pagosCentralHu6">
             <div class="adq-panel-header">
-                <div><span class="adq-panel-kicker">Recepción documental</span><h2>Solicitudes de pago recibidas</h2><p>Documentos generados por las áreas. La descarga requiere cuatro firmas y PDF verificado.</p></div>
+                <div><span class="adq-panel-kicker">Recepción documental</span><h2>Solicitudes de pago recibidas</h2><p>Documentos generados por las áreas. La descarga requiere todas las firmas requeridas y PDF verificado.</p></div>
                 <span class="badge bg-primary">@Model.TotalPagosHu6</span>
             </div>
             <div class="table-responsive adq-table-scroll-hu6 adq-pagos-central-scroll" tabindex="0" role="region" aria-label="Solicitudes de pago recibidas; desplaza horizontalmente si es necesario" style="--adq-table-min: 950px;">
@@ -882,7 +883,7 @@
                                     }
                                 </td>
                                 <td>
-                                    <span class="badge @(pago.Verificado ? "bg-success" : "bg-warning text-dark")">@(pago.Verificado ? "4/4 verificadas" : "Requiere revisión")</span>
+                                    <span class="badge @(pago.Verificado ? "bg-success" : "bg-warning text-dark")">@(pago.Verificado ? "Firmas verificadas" : "Requiere revisión")</span>
                                     @if (pago.UltimaDescarga.HasValue)
                                     {
                                         <small class="d-block mt-1 text-muted">Última entrega: @pago.UltimaDescarga.Value.ToString("dd/MM/yyyy HH:mm")</small>
@@ -934,7 +935,7 @@
         if (pendientesAutoHu6.Count > 0)
         {
             <section class="adq-panel mb-4">
-                <div class="adq-panel-header"><div><span class="adq-panel-kicker">Autorización inicial</span><h2>Autoautorización de solicitudes propias</h2><p>Excepción autorizada. No sustituye las cuatro firmas presupuestales.</p></div></div>
+                <div class="adq-panel-header"><div><span class="adq-panel-kicker">Autorización inicial</span><h2>Autoautorización de solicitudes propias</h2><p>Excepción autorizada. No sustituye las firmas requeridas presupuestales.</p></div></div>
                 @foreach (var solicitud in pendientesAutoHu6)
                 {
                     <form method="post" asp-page-handler="AutoAutorizarHu6" class="p-3 border-bottom">
@@ -1188,7 +1189,7 @@
                                                                                           !Model.AbacPuedeVisualizar
                                                                                               ? "Opción bloqueada. No cuentas con el permiso de Visualizar correspondiente."
                                                                                               : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          )">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                )">
 
                                             <button type="button"
                                                     class="btn btn-sm btn-outline-primary btnVerSolicitudAdq"
@@ -1198,7 +1199,7 @@
                                                                                                     !Model.AbacPuedeVisualizar
                                                                                                         ? "pointer-events: none;"
                                                                                                         : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            )"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            )"
                                                     title="@(Model.AbacPuedeVisualizar ? "Ver solicitud" : null)">
 
                                                 <i class="bi bi-eye"></i>
@@ -1238,7 +1239,7 @@
                                                                                                   !Model.AbacPuedeEditar
                                                                                                       ? "Opción bloqueada. No cuentas con el permiso de Editar correspondiente."
                                                                                                       : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      )">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )">
 
                                                 <button type="button"
                                                         class="btn btn-sm btn-outline-secondary btnEditarSolicitudAdq"
@@ -1248,7 +1249,7 @@
                                                                                                             !Model.AbacPuedeEditar
                                                                                                                 ? "pointer-events: none;"
                                                                                                                 : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        )"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                )"
                                                         title="@(Model.AbacPuedeEditar ? "Editar solicitud" : null)">
 
                                                     <i class="bi bi-pencil"></i>
@@ -1266,7 +1267,7 @@
                                                                                                   !Model.AbacPuedeEliminar
                                                                                                       ? "Opción bloqueada. No cuentas con el permiso de Eliminar correspondiente."
                                                                                                       : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      )">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )">
 
                                                 <button type="button"
                                                         class="btn btn-sm btn-outline-danger btnCancelarSolicitudUsuarioAdq"
@@ -1277,7 +1278,7 @@
                                                                                                             !Model.AbacPuedeEliminar
                                                                                                                 ? "pointer-events: none;"
                                                                                                                 : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        )"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                )"
                                                         title="@(Model.AbacPuedeEliminar ? "Cancelar solicitud" : null)">
 
                                                     <i class="bi bi-x-lg"></i>
@@ -2019,7 +2020,7 @@
                                                                                                   !Model.AbacPuedeVisualizar
                                                                                                       ? "Opción bloqueada. No cuentas con el permiso de Visualizar correspondiente."
                                                                                                       : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      )">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )">
 
                                                 <button type="button"
                                                         class="btn btn-sm btn-outline-primary btnVerSolicitudAdq"
@@ -2029,7 +2030,7 @@
                                                                                                             !Model.AbacPuedeVisualizar
                                                                                                                 ? "pointer-events: none;"
                                                                                                                 : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        )"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                )"
                                                         title="@(Model.AbacPuedeVisualizar ? "Ver solicitud" : null)">
 
                                                     <i class="bi bi-eye"></i>
@@ -2053,7 +2054,7 @@
                                                                                                           !Model.AbacPuedeEditar
                                                                                                               ? "Opción bloqueada. No cuentas con el permiso de Editar correspondiente."
                                                                                                               : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  )">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        )">
 
                                                     <button type="button"
                                                             class="btn btn-sm btn-success btnAccionAdquisiciones"
@@ -2065,7 +2066,7 @@
                                                                                                                     !Model.AbacPuedeEditar
                                                                                                                         ? "pointer-events: none;"
                                                                                                                         : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )"
                                                             title="@(Model.AbacPuedeEditar ? "Aprobar solicitud" : null)">
 
                                                         <i class="bi bi-check-lg"></i>
@@ -2083,7 +2084,7 @@
                                                                                                           !Model.AbacPuedeEliminar
                                                                                                               ? "Opción bloqueada. No cuentas con el permiso de Eliminar correspondiente."
                                                                                                               : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  )">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        )">
 
                                                     <button type="button"
                                                             class="btn btn-sm btn-outline-danger btnAccionAdquisiciones"
@@ -2095,7 +2096,7 @@
                                                                                                                     !Model.AbacPuedeEliminar
                                                                                                                         ? "pointer-events: none;"
                                                                                                                         : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )"
                                                             title="@(Model.AbacPuedeEliminar ? "Cancelar solicitud" : null)">
 
                                                         <i class="bi bi-x-lg"></i>
@@ -2120,7 +2121,7 @@
                                                                                                           !Model.AbacPuedeEditar
                                                                                                               ? "Opción bloqueada. No cuentas con el permiso de Editar correspondiente."
                                                                                                               : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  )">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        )">
 
                                                     <button type="button"
                                                             class="btn btn-sm btn-outline-primary btnAsignarAdquisiciones"
@@ -2131,7 +2132,7 @@
                                                                                                                     !Model.AbacPuedeEditar
                                                                                                                         ? "pointer-events: none;"
                                                                                                                         : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )"
                                                             title="@(Model.AbacPuedeEditar ? "Asignar agente" : null)">
 
                                                         <i class="bi bi-person-plus"></i>
@@ -3036,7 +3037,7 @@
                                                                                                   !Model.AbacPuedeVisualizar
                                                                                                       ? "Opción bloqueada. No cuentas con el permiso de Visualizar correspondiente."
                                                                                                       : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      )">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )">
 
                                                 <button type="button"
                                                         class="btn btn-sm btn-outline-primary btnVerSolicitudAdq"
@@ -3046,7 +3047,7 @@
                                                                                                             !Model.AbacPuedeVisualizar
                                                                                                                 ? "pointer-events: none;"
                                                                                                                 : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        )"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                )"
                                                         title="@(Model.AbacPuedeVisualizar ? "Ver solicitud" : null)">
 
                                                     <i class="bi bi-eye"></i>
@@ -3091,7 +3092,7 @@
                                                                                                           !Model.AbacPuedeCrear
                                                                                                               ? "Opción bloqueada. No cuentas con el permiso de Crear correspondiente."
                                                                                                               : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  )">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        )">
 
                                                     <button type="button"
                                                             class="btn btn-sm btnGenerarCotizacionAdq adq-btn-cotizar"
@@ -3101,7 +3102,7 @@
                                                                                                                     !Model.AbacPuedeCrear
                                                                                                                         ? "pointer-events: none;"
                                                                                                                         : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )"
                                                             title="@(Model.AbacPuedeCrear ? "Gestionar cotización" : null)" aria-label="Gestionar cotización de @orden.Folio">
 
                                                         <i class="bi bi-file-earmark-text"></i>
@@ -3123,7 +3124,7 @@
                                                                                                           !Model.AbacPuedeEditar
                                                                                                               ? "Opción bloqueada. No cuentas con el permiso de Editar correspondiente."
                                                                                                               : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  )">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        )">
 
                                                     <button type="button"
                                                             class="btn btn-sm btn-outline-primary btnReabrirCotizacionAdq"
@@ -3134,7 +3135,7 @@
                                                                                                                     !Model.AbacPuedeEditar
                                                                                                                         ? "pointer-events: none;"
                                                                                                                         : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )"
                                                             title="@(Model.AbacPuedeEditar ? "Modificar cotizaciones" : null)">
 
                                                         <i class="bi bi-pencil-square"></i>
@@ -3152,7 +3153,7 @@
                                                                                                           !Model.AbacPuedeEditar
                                                                                                               ? "Opción bloqueada. No cuentas con el permiso de Editar correspondiente."
                                                                                                               : null
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  )">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        )">
 
                                                     <button type="button"
                                                             class="btn btn-sm btn-success d-inline-flex align-items-center justify-content-center btnSolicitarPresupuestoAdq"
@@ -3162,7 +3163,7 @@
                                                                                                                     !Model.AbacPuedeEditar
                                                                                                                         ? "width: 38px; height: 38px; padding: 0; pointer-events: none;"
                                                                                                                         : "width: 38px; height: 38px; padding: 0;"
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    )"
                                                             title="@(Model.AbacPuedeEditar ? "Solicitar aprobación presupuestal" : null)">
 
                                                         <i class="bi bi-cash-stack"></i>
@@ -6485,6 +6486,16 @@
 
                                     </label>
 
+                                    <label class="adq-payment-option">
+                                        <input type="radio"
+                                               name="formaPagoSolicitudPagoAdq"
+                                               value="Crédito" />
+                                        <span>
+                                            <i class="bi bi-credit-card"></i>
+                                            Crédito
+                                        </span>
+                                    </label>
+
                                 </div>
 
                             </div>
@@ -9589,29 +9600,29 @@
         window.adqAbac = {
 
             esAdministradorSistema:
-                                                @Model.EsAdministradorSistema.ToString().ToLower(),
+                                                        @Model.EsAdministradorSistema.ToString().ToLower(),
 
             puedeVisualizar:
-                                                @Model.AbacPuedeVisualizar.ToString().ToLower(),
+                                                        @Model.AbacPuedeVisualizar.ToString().ToLower(),
 
             puedeCrear:
-                                                @Model.AbacPuedeCrear.ToString().ToLower(),
+                                                        @Model.AbacPuedeCrear.ToString().ToLower(),
 
             puedeEditar:
-                                                @Model.AbacPuedeEditar.ToString().ToLower(),
+                                                        @Model.AbacPuedeEditar.ToString().ToLower(),
 
             puedeEliminar:
-                                                @Model.AbacPuedeEliminar.ToString().ToLower(),
+                                                        @Model.AbacPuedeEliminar.ToString().ToLower(),
 
             puedeDescargar:
-                                                @Model.AbacPuedeDescargar.ToString().ToLower(),
+                                                        @Model.AbacPuedeDescargar.ToString().ToLower(),
 
             puedeTodo:
-                                                @Model.AbacPuedeTodo.ToString().ToLower()
-                                        };
+                                                        @Model.AbacPuedeTodo.ToString().ToLower()
+                                                };
 
         window.adqLimpiarBorradorLocal =
-                                        @limpiarBorradorAdquisiciones.ToString().ToLower();
+                                                @limpiarBorradorAdquisiciones.ToString().ToLower();
 
     </script>
 
@@ -9795,11 +9806,11 @@
 
                         anterior.innerHTML =
                             `
-                                                                                <button type="button"
-                                                                                        class="page-link">
-                                                                                    Anterior
-                                                                                </button>
-                                                                            `;
+                                                                                            <button type="button"
+                                                                                                    class="page-link">
+                                                                                                Anterior
+                                                                                            </button>
+                                                                                        `;
 
 
                         anterior
@@ -9856,11 +9867,11 @@
 
                             item.innerHTML =
                                 `
-                                                                                    <button type="button"
-                                                                                            class="page-link">
-                                                                                        ${pagina}
-                                                                                    </button>
-                                                                                `;
+                                                                                                <button type="button"
+                                                                                                        class="page-link">
+                                                                                                    ${pagina}
+                                                                                                </button>
+                                                                                            `;
 
 
                             item
@@ -9907,11 +9918,11 @@
 
                         siguiente.innerHTML =
                             `
-                                                                                <button type="button"
-                                                                                        class="page-link">
-                                                                                    Siguiente
-                                                                                </button>
-                                                                            `;
+                                                                                            <button type="button"
+                                                                                                    class="page-link">
+                                                                                                Siguiente
+                                                                                            </button>
+                                                                                        `;
 
 
                         siguiente
