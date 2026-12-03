@@ -568,6 +568,9 @@ namespace ERPSEI.Data
             set;
         } = null!;
 
+        public DbSet<AjusteSaldoVacaciones> AjustesSaldosVacaciones
+            => Set<AjusteSaldoVacaciones>();
+
 
         /*public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
             : base(options)
@@ -983,8 +986,11 @@ namespace ERPSEI.Data
                 entidad.Contains("periodovacacional") ||
                 entidad.Contains("historialvacacion") ||
                 entidad.Contains("configuracionvacacion") ||
-                entidad.Contains("politicavacacion"))
+                entidad.Contains("politicavacacion") ||
+                entidad.Contains("ajustesaldovacaciones"))
+            {
                 return "Vacaciones";
+            }
 
             if (entidad.Contains("ausencia") || entidad.Contains("incapacidad"))
                 return "Ausencias";
@@ -1092,6 +1098,72 @@ namespace ERPSEI.Data
             // VACACIONES
             // =====================================================
             BuildVacaciones(modelBuilder);
+
+            // =====================================================
+            // VACACIONES - AJUSTES INDIVIDUALES DE SALDO
+            // =====================================================
+
+            modelBuilder.Entity<AjusteSaldoVacaciones>(entity =>
+            {
+                entity.ToTable("AjustesSaldosVacaciones", table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_AjustesSaldosVacaciones_SaldoNuevo",
+                        "[SaldoNuevo] >= 0");
+
+                    table.HasCheckConstraint(
+                        "CK_AjustesSaldosVacaciones_DiasAjuste",
+                        "[DiasAjuste] <> 0");
+
+                    table.HasCheckConstraint(
+                        "CK_AjustesSaldosVacaciones_Consistencia",
+                        "[DiasAjuste] = [SaldoNuevo] - [SaldoAnterior]");
+                });
+
+                entity.HasKey(x => x.Id);
+
+                entity.Property(x => x.SaldoAnterior)
+                    .HasPrecision(18, 2)
+                    .IsRequired();
+
+                entity.Property(x => x.SaldoNuevo)
+                    .HasPrecision(18, 2)
+                    .IsRequired();
+
+                entity.Property(x => x.DiasAjuste)
+                    .HasPrecision(18, 2)
+                    .IsRequired();
+
+                entity.Property(x => x.Motivo)
+                    .HasMaxLength(500)
+                    .IsRequired();
+
+                entity.Property(x => x.UsuarioId)
+                    .HasMaxLength(450)
+                    .IsRequired();
+
+                entity.Property(x => x.UsuarioEjecutor)
+                    .HasMaxLength(256)
+                    .IsRequired();
+
+                entity.Property(x => x.FechaCreacion)
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()")
+                    .IsRequired();
+
+                entity.HasOne(x => x.Empleado)
+                    .WithMany()
+                    .HasForeignKey(x => x.EmpleadoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(x => new
+                {
+                    x.EmpleadoId,
+                    x.FechaCreacion
+                })
+                .HasDatabaseName(
+                    "IX_AjustesSaldosVacaciones_Empleado_Fecha");
+            });
 
 
 

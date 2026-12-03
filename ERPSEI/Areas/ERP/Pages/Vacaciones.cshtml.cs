@@ -70,6 +70,8 @@ namespace ERPSEI.Areas.ERP.Pages
         public bool PuedeAprobarJefeDirecto { get; set; }
         public bool PuedeAprobarTH { get; set; }
         public bool PuedeExportarDetalleVacaciones { get; set; }
+
+        public bool PuedeEditarSaldoVacaciones { get; set; }
         public bool CumplioPrimerAnio { get; set; }
 
 
@@ -234,15 +236,39 @@ namespace ERPSEI.Areas.ERP.Pages
 
         public class VacacionesEmpleadoInfoModel
         {
-            public string Empleado { get; set; } = string.Empty;
+            public int EmpleadoId { get; set; }
 
-            public string Email { get; set; } = string.Empty;
+            public string Empleado { get; set; }
+                = string.Empty;
+
+            public string Email { get; set; }
+                = string.Empty;
 
             public decimal SaldoActual { get; set; }
 
             public decimal SaldoImportado { get; set; }
 
-            public string FechaImportacion { get; set; } = "-";
+            public decimal AjustesIndividuales { get; set; }
+
+            public string FechaImportacion { get; set; }
+                = "-";
+
+            public bool PuedeEditar { get; set; }
+        }
+
+        // =========================================================
+        // MODELO DE AJUSTE INDIVIDUAL DE SALDO
+        // =========================================================
+
+        public class AjustarSaldoVacacionesInputModel
+        {
+            public int EmpleadoId { get; set; }
+
+            public decimal? SaldoAnteriorEsperado { get; set; }
+
+            public decimal? NuevoSaldo { get; set; }
+
+            public string Motivo { get; set; } = string.Empty;
         }
 
         private class ResumenVacacionesEmpleadoModel
@@ -256,6 +282,8 @@ namespace ERPSEI.Areas.ERP.Pages
             public decimal Futuras { get; set; }
 
             public decimal Saldo { get; set; }
+
+            public decimal SaldoSinLimite { get; set; }
         }
 
         private class PeriodoVacacionSaldoModel
@@ -419,7 +447,7 @@ namespace ERPSEI.Areas.ERP.Pages
             if (anios >= 31 && anios <= 35)
                 return 32m;
 
-            return 34m; 
+            return 34m;
         }
 
         // =========================================================
@@ -501,6 +529,39 @@ namespace ERPSEI.Areas.ERP.Pages
         }
 
         // =========================================================
+        // OBTENER AJUSTES INDIVIDUALES VIGENTES DE VACACIONES
+        // =========================================================
+
+        private async Task<decimal> ObtenerAjustesSaldoVacacionesAsync(
+            Empleado empleado)
+        {
+            var consulta = db.AjustesSaldosVacaciones
+                .AsNoTracking()
+                .Where(a => a.EmpleadoId == empleado.Id);
+
+            // Una nueva importación representa un nuevo corte.
+            // Los ajustes anteriores se consideran incluidos
+            // en el saldo que Talento Humano importa.
+            if (empleado.SaldoVacacionesImportado.HasValue &&
+                empleado.FechaImportacionSaldoVacaciones.HasValue)
+            {
+                DateTime fechaCorteUtc = empleado
+                    .FechaImportacionSaldoVacaciones
+                    .Value
+                    .ToUniversalTime();
+
+                consulta = consulta.Where(
+                    a => a.FechaCreacion > fechaCorteUtc
+                );
+            }
+
+            decimal totalAjustes = await consulta
+                .SumAsync(a => (decimal?)a.DiasAjuste) ?? 0m;
+
+            return totalAjustes;
+        }
+
+        // =========================================================
         // RESUMEN DE VACACIONES DESPUÉS DE IMPORTACIÓN
         // =========================================================
 
@@ -550,9 +611,23 @@ namespace ERPSEI.Areas.ERP.Pages
                     : 0m;
 
 
+            // =====================================================
+            // AJUSTES INDIVIDUALES DE VACACIONES
+            // =====================================================
+
+            decimal ajustesIndividuales =
+                await ObtenerAjustesSaldoVacacionesAsync(
+                    empleado
+                );
+
+            // =====================================================
+            // SALDO ACUMULADO CON AJUSTES
+            // =====================================================
+
             decimal acumuladas =
                 saldoImportado +
-                diasGenerados;
+                diasGenerados +
+                ajustesIndividuales;
 
 
             // =====================================================
@@ -813,13 +888,27 @@ namespace ERPSEI.Areas.ERP.Pages
             }
 
 
+            // =====================================================
+            // SALDO REAL ANTES DE APLICAR EL LÍMITE
+            // =====================================================
+
+            decimal saldoSinLimite =
+                acumuladas -
+                tomadas;
+
+            // =====================================================
+            // SALDO DISPONIBLE PARA VISUALIZACIÓN
+            // =====================================================
+
             decimal saldo =
                 Math.Max(
-                    acumuladas -
-                    tomadas,
+                    saldoSinLimite,
                     0m
                 );
 
+            // =====================================================
+            // RESULTADO
+            // =====================================================
 
             return new ResumenVacacionesEmpleadoModel
             {
@@ -836,7 +925,10 @@ namespace ERPSEI.Areas.ERP.Pages
                     futuras,
 
                 Saldo =
-                    saldo
+                    saldo,
+
+                SaldoSinLimite =
+                    saldoSinLimite
             };
         }
 
@@ -992,37 +1084,37 @@ namespace ERPSEI.Areas.ERP.Pages
             Empleado empleado,
             DateTime fechaInicio,
             DateTime fechaFin)
+        {
+            int? jefeId = empleado.JefeId;
+
+            while (jefeId.HasValue && jefeId.Value > 0)
+            {
+                var jefe = await db.Empleados
+                    .Include(e => e.Jefe)
+                    .FirstOrDefaultAsync(e => e.Id == jefeId.Value);
+
+                if (jefe == null)
+                    return (null, "No se encontró un jefe disponible para autorizar.");
+
+                bool jefeEstaDeVacaciones = await db.SolicitudesVacaciones.AnyAsync(s =>
+                    s.EmpleadoId == jefe.Id &&
+                    s.EstadoJefeDirecto == "Aprobado" &&
+                    s.EstadoTH == "Aprobado" &&
+                    s.FechaInicio <= fechaFin &&
+                    s.FechaFin >= fechaInicio);
+
+                if (!jefeEstaDeVacaciones)
                 {
-                    int? jefeId = empleado.JefeId;
+                    if (jefe.Id == empleado.JefeId)
+                        return (jefe.Id, "Se asignó al jefe directo como autorizador.");
 
-                    while (jefeId.HasValue && jefeId.Value > 0)
-                    {
-                        var jefe = await db.Empleados
-                            .Include(e => e.Jefe)
-                            .FirstOrDefaultAsync(e => e.Id == jefeId.Value);
+                    return (jefe.Id, $"El jefe directo se encuentra de vacaciones en el periodo solicitado. Se reasignó automáticamente al jefe superior: {jefe.NombreCompleto}.");
+                }
 
-                        if (jefe == null)
-                            return (null, "No se encontró un jefe disponible para autorizar.");
+                jefeId = jefe.JefeId;
+            }
 
-                        bool jefeEstaDeVacaciones = await db.SolicitudesVacaciones.AnyAsync(s =>
-                            s.EmpleadoId == jefe.Id &&
-                            s.EstadoJefeDirecto == "Aprobado" &&
-                            s.EstadoTH == "Aprobado" &&
-                            s.FechaInicio <= fechaFin &&
-                            s.FechaFin >= fechaInicio);
-
-                        if (!jefeEstaDeVacaciones)
-                        {
-                            if (jefe.Id == empleado.JefeId)
-                                return (jefe.Id, "Se asignó al jefe directo como autorizador.");
-
-                            return (jefe.Id, $"El jefe directo se encuentra de vacaciones en el periodo solicitado. Se reasignó automáticamente al jefe superior: {jefe.NombreCompleto}.");
-                        }
-
-                        jefeId = jefe.JefeId;
-                    }
-
-                    return (null, "No se encontró un jefe superior disponible para autorizar.");
+            return (null, "No se encontró un jefe superior disponible para autorizar.");
         }
 
 
@@ -1100,32 +1192,77 @@ namespace ERPSEI.Areas.ERP.Pages
         private async Task ConfigurarPermisosVacacionesAsync()
         {
             var userEmail = User.Identity?.Name;
-            var usuario = await userManager.FindByNameWithEmpleadoAsync(userEmail);
+
+            var usuario = await userManager
+                .FindByNameWithEmpleadoAsync(userEmail);
 
             if (usuario == null)
             {
                 EsJefeInmediato = false;
+
                 PuedeAprobarJefeDirecto = false;
+
                 PuedeAprobarTH = false;
+
                 PuedeExportarDetalleVacaciones = false;
+
+                PuedeEditarSaldoVacaciones = false;
+
                 return;
             }
 
-            var roles = await userManager.GetRolesAsync(usuario);
+            var roles = await userManager
+                .GetRolesAsync(usuario);
 
-            bool esAdministrador = roles.Any(r => r.Equals("Administrador", StringComparison.OrdinalIgnoreCase));
-            bool esAdministradorTH = roles.Any(r => r.Equals("Administrador TH", StringComparison.OrdinalIgnoreCase));
-            bool esMaster = roles.Any(r => r.Equals("Master", StringComparison.OrdinalIgnoreCase));
+            bool esAdministrador = roles.Any(
+                r => r.Equals(
+                    "Administrador",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            );
 
+            bool esAdministradorTH = roles.Any(
+                r => r.Equals(
+                    "Administrador TH",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            );
+
+            bool esMaster = roles.Any(
+                r => r.Equals(
+                    "Master",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            );
 
             int? empleadoIdActual = usuario.Empleado?.Id;
 
-            EsJefeInmediato = empleadoIdActual.HasValue &&
-                await db.Empleados.AsNoTracking().AnyAsync(e => e.JefeId == empleadoIdActual.Value);
+            EsJefeInmediato =
+                empleadoIdActual.HasValue &&
+                await db.Empleados
+                    .AsNoTracking()
+                    .AnyAsync(
+                        e => e.JefeId == empleadoIdActual.Value
+                    );
 
-            PuedeAprobarJefeDirecto = EsJefeInmediato || esAdministrador;
-            PuedeAprobarTH = esAdministradorTH || esAdministrador;
-            PuedeExportarDetalleVacaciones = esAdministrador || esAdministradorTH || esMaster;
+            // Permisos existentes
+            PuedeAprobarJefeDirecto =
+                EsJefeInmediato ||
+                esAdministrador;
+
+            PuedeAprobarTH =
+                esAdministradorTH ||
+                esAdministrador;
+
+            PuedeExportarDetalleVacaciones =
+                esAdministrador ||
+                esAdministradorTH ||
+                esMaster;
+
+            // Nuevo permiso de edición individual
+            PuedeEditarSaldoVacaciones =
+                esAdministrador ||
+                esAdministradorTH;
         }
 
         // =========================================================
@@ -1432,354 +1569,512 @@ namespace ERPSEI.Areas.ERP.Pages
         // =========================================================
 
         private async Task<ResumenVacacionesEmpleadoModel>
-            ObtenerResumenVacacionesEmpleadoAsync(
-                int empleadoId
-            )
+            ObtenerResumenVacacionesEmpleadoAsync(int empleadoId)
         {
-            var empleado =
-                await db.Empleados
-                    .FirstOrDefaultAsync(
-                        e =>
-                            e.Id == empleadoId
-                    );
-
-
-            if (
-                empleado == null
-            )
-            {
-                return new ResumenVacacionesEmpleadoModel();
-            }
-
-
-            // =====================================================
-            // APLICAR DESCUENTOS PENDIENTES
-            // =====================================================
-
-            await AplicarDescuentoVacacionesAnticipadasAsync(
-                empleado.Id
-            );
-
-
-            await AplicarDescuentoVacacionesSiguientePeriodoAsync(
-                empleado.Id
-            );
-
-
-            // =====================================================
-            // SALDO IMPORTADO
-            // =====================================================
-            //
-            // Si el empleado cuenta con un saldo importado,
-            // utilizamos el cálculo centralizado.
-            //
-            // Esto garantiza que:
-            //
-            // - El saldo importado funcione como corte histórico.
-            // - Se agreguen aniversarios posteriores al corte.
-            // - Se respeten vacaciones anticipadas.
-            // - Se respeten vacaciones del siguiente periodo.
-            // - No se vuelvan a descontar movimientos históricos.
-            // - El jefe vea exactamente el mismo saldo
-            //   que el colaborador.
-            // =====================================================
-
-            if (
-                empleado.SaldoVacacionesImportado.HasValue
-            )
-            {
-                return await
-                    ObtenerResumenVacacionesImportadasAsync(
-                        empleado
-                    );
-            }
-
-
-            // =====================================================
-            // CÁLCULO NORMAL
-            // EMPLEADOS SIN SALDO IMPORTADO
-            // =====================================================
-
-            var fechaHoy =
-                DateTime.Today;
-
-
-            var fechaIngreso =
-                empleado.FechaIngreso.Date;
-
-
-            string tipoAsignacion =
-                await ObtenerTipoVisualizacionVacacionesAsync();
-
-
-            var periodos =
-                await ObtenerPeriodosVacacionesConSaldoAsync(
-                    empleado.Id,
-                    fechaIngreso,
-                    fechaHoy
-                );
-
-
-            var periodosVigentes =
-                periodos
-                    .Where(
-                        p =>
-                            p.EstaVigente
-                    )
-                    .ToList();
-
-
-            decimal diasLegales =
-                periodosVigentes
-                    .Sum(
-                        p =>
-                            p.DiasGenerados
-                    );
-
-
-            decimal diasTomados =
-                periodosVigentes
-                    .Sum(
-                        p =>
-                            p.DiasTomados
-                    );
-
-
-            // =====================================================
-            // ANTIGÜEDAD
-            // =====================================================
-
-            int aniosCumplidos =
-                fechaHoy.Year -
-                fechaIngreso.Year;
-
-
-            if (
-                fechaHoy <
-                fechaIngreso.AddYears(
-                    aniosCumplidos
-                )
-            )
-            {
-                aniosCumplidos--;
-            }
-
-
-            // =====================================================
-            // DÍAS PROPORCIONALES
-            // =====================================================
-
-            decimal diasProporcionales =
-                0m;
-
-
-            if (
-                tipoAsignacion ==
-                "LegalesProporcionales"
-            )
-            {
-                var fechaBase =
-                    aniosCumplidos >= 1
-                        ? fechaIngreso.AddYears(
-                            aniosCumplidos
-                        )
-                        : fechaIngreso;
-
-
-                decimal diasProximoAnio =
-                    ObtenerDiasVacacionesPorAntiguedad(
-                        aniosCumplidos + 1
-                    );
-
-
-                diasProporcionales =
-                    Math.Round(
-                        (
-                            diasProximoAnio /
-                            365m
-                        )
-                        *
-                        (decimal)(
-                            fechaHoy -
-                            fechaBase
-                        ).TotalDays,
-                        1
-                    );
-            }
-
-
-            // =====================================================
-            // ACUMULADAS
-            // =====================================================
-
-            decimal acumuladas =
-                tipoAsignacion ==
-                    "Legales"
-                    ? diasLegales
-                    : diasLegales +
-                      diasProporcionales;
-
-
-            // =====================================================
-            // VACACIONES ANTICIPADAS VISUALES
-            // =====================================================
-
-            decimal diasAnticipadasVisuales =
-                await db.SolicitudesVacaciones
-                    .Where(
-                        s =>
-                            s.EmpleadoId ==
-                                empleado.Id
-                            &&
-                            s.EsVacacionAnticipada
-                            &&
-                            s.Estado !=
-                                EstadoSolicitud.Rechazado
-                            &&
-                            !s.DescuentoAnticipadoAplicado
-                    )
-                    .SumAsync(
-                        s =>
-                            (decimal?)
-                            s.DiasSolicitados
-                    )
-                ?? 0m;
-
-
-            // =====================================================
-            // VACACIONES DEL SIGUIENTE PERIODO
-            // =====================================================
-
-            decimal diasSiguientePeriodoVisuales =
-                await db.SolicitudesVacaciones
-                    .Where(
-                        s =>
-                            s.EmpleadoId ==
-                                empleado.Id
-                            &&
-                            s.EsVacacionSiguientePeriodo
-                            &&
-                            s.Estado !=
-                                EstadoSolicitud.Rechazado
-                            &&
-                            !s.DescuentoSiguientePeriodoAplicado
-                    )
-                    .SumAsync(
-                        s =>
-                            (decimal?)
-                            s.DiasPendientesSiguientePeriodo
-                    )
-                ?? 0m;
-
-
-            decimal diasFuturasVisuales =
-                diasAnticipadasVisuales +
-                diasSiguientePeriodoVisuales;
-
-
-            // =====================================================
-            // ANTICIPADAS PENDIENTES DE DESCUENTO
-            // =====================================================
-
-            decimal diasFuturasDescontables =
-                await db
-                    .SolicitudesVacaciones
-                    .Where(
-                        s =>
-                            s.EmpleadoId ==
-                                empleado.Id
-                            &&
-                            s.EsVacacionAnticipada
-                            &&
-                            s.Estado ==
-                                EstadoSolicitud.Aprobado
-                            &&
-                            !s.DescuentoAnticipadoAplicado
-                    )
-                    .SumAsync(
-                        s =>
-                            (decimal?)
-                            s.DiasSolicitados
-                    )
-                ?? 0m;
-
-
-            // =====================================================
-            // VACACIONES VENCIDAS
-            // =====================================================
-
-            decimal vencidas =
-                await ObtenerDiasVencidosAsync(
-                    empleado.Id
-                );
-
-
-            // =====================================================
-            // SALDO FINAL
-            // =====================================================
-
-            decimal saldo =
-                Math.Max(
-                    acumuladas -
-                    diasTomados -
-                    diasFuturasDescontables,
-                    0m
-                );
-
-
-            // =====================================================
-            // RESULTADO
-            // =====================================================
-
-            return new ResumenVacacionesEmpleadoModel
-            {
-                Acumuladas =
-                    acumuladas,
-
-                Tomadas =
-                    diasTomados,
-
-                Vencidas =
-                    vencidas,
-
-                Futuras =
-                    diasFuturasVisuales,
-
-                Saldo =
-                    saldo
-            };
+            return await ObtenerResumenVacacionesCentralizadoAsync(empleadoId);
         }
+
+        // =========================================================
+        // CONSULTAR SALDOS ACTUALES DE VACACIONES
+        // =========================================================
 
         public async Task<JsonResult> OnGetVacacionesEmpleadosInfoAsync()
         {
+            Response.Headers["Cache-Control"] = "no-store, private";
+            await ConfigurarPermisosVacacionesAsync();
+
+            // Validar permisos desde el servidor.
+            if (!PuedeExportarDetalleVacaciones)
+            {
+                return new JsonResult(new
+                {
+                    tieneError = true,
+                    mensaje = "No tienes permisos para consultar los saldos de vacaciones."
+                })
+                {
+                    StatusCode = 403
+                };
+            }
+
             var empleados = await db.Empleados
                 .Where(e => e.Deshabilitado == 0)
                 .OrderBy(e => e.NombreCompleto)
                 .ToListAsync();
 
-            var result = new List<VacacionesEmpleadoInfoModel>();
+            var result =
+                new List<VacacionesEmpleadoInfoModel>();
 
             foreach (var empleado in empleados)
             {
-                decimal saldoActual = await OnGetObtenerDiasDisponiblesInternoAsync(empleado.Id);
+                decimal saldoActual =
+                    await OnGetObtenerDiasDisponiblesInternoAsync(
+                        empleado.Id
+                    );
+
+                decimal ajustesIndividuales =
+                    await ObtenerAjustesSaldoVacacionesAsync(
+                        empleado
+                    );
 
                 result.Add(new VacacionesEmpleadoInfoModel
                 {
-                    Empleado = empleado.NombreCompleto,
-                    Email = empleado.Email ?? "",
-                    SaldoActual = saldoActual,
-                    SaldoImportado = empleado.SaldoVacacionesImportado ?? 0,
-                    FechaImportacion = empleado.FechaImportacionSaldoVacaciones.HasValue
-                        ? empleado.FechaImportacionSaldoVacaciones.Value.ToString("dd/MM/yyyy HH:mm")
-                        : "-"
+                    EmpleadoId =
+                        empleado.Id,
+
+                    Empleado =
+                        empleado.NombreCompleto,
+
+                    Email =
+                        empleado.Email ?? "",
+
+                    SaldoActual =
+                        Math.Round(saldoActual, 2, MidpointRounding.AwayFromZero),
+
+                    SaldoImportado =
+                        empleado.SaldoVacacionesImportado ?? 0m,
+
+                    AjustesIndividuales =
+                        ajustesIndividuales,
+
+                    FechaImportacion =
+                        empleado.FechaImportacionSaldoVacaciones.HasValue
+                            ? empleado.FechaImportacionSaldoVacaciones
+                                .Value.ToString("dd/MM/yyyy HH:mm")
+                            : "-",
+
+                    PuedeEditar =
+                        PuedeEditarSaldoVacaciones
                 });
             }
 
             return new JsonResult(result);
         }
 
+        // =========================================================
+        // GUARDAR AJUSTE INDIVIDUAL DE SALDO DE VACACIONES
+        // POST ?handler=AjustarSaldoVacaciones
+        // =========================================================
+
+        public async Task<JsonResult> OnPostAjustarSaldoVacacionesAsync(
+            [FromBody] AjustarSaldoVacacionesInputModel? input)
+        {
+            // =====================================================
+            // VALIDAR PERMISOS ADMINISTRATIVOS
+            // =====================================================
+
+            await ConfigurarPermisosVacacionesAsync();
+
+            if (!PuedeEditarSaldoVacaciones)
+            {
+                return new JsonResult(new
+                {
+                    tieneError = true,
+                    mensaje =
+                        "No tienes permisos para modificar los saldos de vacaciones."
+                })
+                {
+                    StatusCode = 403
+                };
+            }
+
+            // =====================================================
+            // VALIDAR INFORMACIÓN RECIBIDA
+            // =====================================================
+
+            if (input == null)
+            {
+                return new JsonResult(new
+                {
+                    tieneError = true,
+                    mensaje = "No se recibió información del ajuste."
+                })
+                {
+                    StatusCode = 400
+                };
+            }
+
+            if (input.EmpleadoId <= 0)
+            {
+                return new JsonResult(new
+                {
+                    tieneError = true,
+                    mensaje = "El colaborador seleccionado no es válido."
+                })
+                {
+                    StatusCode = 400
+                };
+            }
+
+            if (!input.NuevoSaldo.HasValue ||
+                input.NuevoSaldo.Value < 0m ||
+                input.NuevoSaldo.Value > 999999m)
+            {
+                return new JsonResult(new
+                {
+                    tieneError = true,
+                    mensaje =
+                        "Debes indicar un saldo válido entre 0 y 999999 días."
+                })
+                {
+                    StatusCode = 400
+                };
+            }
+
+            if (!input.SaldoAnteriorEsperado.HasValue ||
+                input.SaldoAnteriorEsperado.Value < 0m)
+            {
+                return new JsonResult(new
+                {
+                    tieneError = true,
+                    mensaje = "El saldo anterior no es válido."
+                })
+                {
+                    StatusCode = 400
+                };
+            }
+
+            decimal nuevoSaldo =
+                input.NuevoSaldo.Value;
+
+            if (decimal.Round(nuevoSaldo, 2) != nuevoSaldo)
+            {
+                return new JsonResult(new
+                {
+                    tieneError = true,
+                    mensaje =
+                        "El saldo únicamente puede contener hasta dos decimales."
+                })
+                {
+                    StatusCode = 400
+                };
+            }
+
+            string motivo =
+                (input.Motivo ?? string.Empty).Trim();
+
+            if (motivo.Length < 5 ||
+                motivo.Length > 500)
+            {
+                return new JsonResult(new
+                {
+                    tieneError = true,
+                    mensaje =
+                        "El motivo debe contener entre 5 y 500 caracteres."
+                })
+                {
+                    StatusCode = 400
+                };
+            }
+
+            // =====================================================
+            // IDENTIFICAR AL USUARIO EJECUTOR
+            // =====================================================
+
+            string? usuarioId =
+                User.FindFirstValue(
+                    ClaimTypes.NameIdentifier
+                );
+
+            string usuarioEjecutor =
+                User.Identity?.Name ??
+                string.Empty;
+
+            if (string.IsNullOrWhiteSpace(usuarioId) ||
+                string.IsNullOrWhiteSpace(usuarioEjecutor) ||
+                usuarioId.Length > 450 || usuarioEjecutor.Length > 256)
+            {
+                return new JsonResult(new
+                {
+                    tieneError = true,
+                    mensaje =
+                        "No fue posible identificar al usuario ejecutor."
+                })
+                {
+                    StatusCode = 401
+                };
+            }
+
+            // =====================================================
+            // TRANSACCIÓN DE BASE DE DATOS
+            // =====================================================
+
+            try
+            {
+                await using var transaccion =
+                    await db.Database.BeginTransactionAsync(
+                        System.Data.IsolationLevel.Serializable
+                    );
+
+                // =================================================
+                // VALIDAR COLABORADOR
+                // =================================================
+
+                var empleado =
+                    await db.Empleados
+                        .FirstOrDefaultAsync(e =>
+                            e.Id == input.EmpleadoId &&
+                            e.Deshabilitado == 0
+                        );
+
+                if (empleado == null)
+                {
+                    return new JsonResult(new
+                    {
+                        tieneError = true,
+                        mensaje =
+                            "El colaborador no existe o se encuentra deshabilitado."
+                    })
+                    {
+                        StatusCode = 404
+                    };
+                }
+
+                // =================================================
+                // RECUPERAR SALDO REAL DESDE EL SERVIDOR
+                // =================================================
+
+                decimal saldoReal =
+                    await OnGetObtenerDiasDisponiblesInternoAsync(
+                        empleado.Id,
+                        aplicarLimiteCero: false
+                    );
+
+                saldoReal =
+                    Math.Round(
+                        saldoReal,
+                        2,
+                        MidpointRounding.AwayFromZero
+                    );
+
+                decimal saldoVisible =
+                    Math.Max(
+                        saldoReal,
+                        0m
+                    );
+
+                // =================================================
+                // VALIDAR CONCURRENCIA
+                // =================================================
+
+                if (saldoVisible !=
+                    input.SaldoAnteriorEsperado.Value)
+                {
+                    return new JsonResult(new
+                    {
+                        tieneError = true,
+                        saldoActual = saldoVisible,
+                        mensaje =
+                            "El saldo del colaborador cambió recientemente. " +
+                            "Actualiza la información antes de realizar el ajuste."
+                    })
+                    {
+                        StatusCode = 409
+                    };
+                }
+
+                // =================================================
+                // EVITAR AJUSTES INNECESARIOS
+                // =================================================
+
+                if (nuevoSaldo == saldoVisible)
+                {
+                    return new JsonResult(new
+                    {
+                        tieneError = true,
+                        mensaje =
+                            "El nuevo saldo es igual al saldo disponible actual."
+                    })
+                    {
+                        StatusCode = 400
+                    };
+                }
+
+                // =================================================
+                // CALCULAR DIFERENCIA REAL
+                // =================================================
+
+                decimal diasAjuste =
+                    nuevoSaldo -
+                    saldoReal;
+
+                // =================================================
+                // REGISTRAR AJUSTE INDIVIDUAL
+                // =================================================
+
+                var ajuste =
+                    new AjusteSaldoVacaciones
+                    {
+                        EmpleadoId =
+                            empleado.Id,
+
+                        SaldoAnterior =
+                            saldoReal,
+
+                        SaldoNuevo =
+                            nuevoSaldo,
+
+                        DiasAjuste =
+                            diasAjuste,
+
+                        Motivo =
+                            motivo,
+
+                        UsuarioId =
+                            usuarioId,
+
+                        UsuarioEjecutor =
+                            usuarioEjecutor,
+
+                        FechaCreacion =
+                            DateTime.UtcNow
+                    };
+
+                db.AjustesSaldosVacaciones.Add(
+                    ajuste
+                );
+
+                await db.SaveChangesAsync();
+
+                // =================================================
+                // VERIFICAR SALDO RESULTANTE
+                // =================================================
+
+                decimal saldoResultante =
+                    await OnGetObtenerDiasDisponiblesInternoAsync(
+                        empleado.Id
+                    );
+
+                saldoResultante =
+                    Math.Round(
+                        saldoResultante,
+                        2,
+                        MidpointRounding.AwayFromZero
+                    );
+
+                if (saldoResultante != nuevoSaldo)
+                {
+                    await transaccion.RollbackAsync();
+
+                    logger.LogWarning(
+                        "El ajuste de vacaciones no produjo el saldo esperado. " +
+                        "EmpleadoId: {EmpleadoId}, Esperado: {Esperado}, " +
+                        "Resultado: {Resultado}",
+                        empleado.Id,
+                        nuevoSaldo,
+                        saldoResultante
+                    );
+
+                    return new JsonResult(new
+                    {
+                        tieneError = true,
+                        mensaje =
+                            "No fue posible alcanzar el saldo solicitado. " +
+                            "No se guardaron los cambios."
+                    })
+                    {
+                        StatusCode = 409
+                    };
+                }
+
+                // =================================================
+                // CONFIRMAR TRANSACCIÓN
+                // =================================================
+
+                await transaccion.CommitAsync();
+
+                // =================================================
+                // REGISTRO OPERATIVO
+                // =================================================
+
+                logger.LogInformation(
+                    "Ajuste individual de vacaciones registrado. " +
+                    "AjusteId: {AjusteId}, EmpleadoId: {EmpleadoId}, " +
+                    "SaldoAnterior: {SaldoAnterior}, SaldoNuevo: {SaldoNuevo}, " +
+                    "DiasAjuste: {DiasAjuste}, UsuarioId: {UsuarioId}",
+                    ajuste.Id,
+                    empleado.Id,
+                    saldoReal,
+                    nuevoSaldo,
+                    diasAjuste,
+                    usuarioId
+                );
+
+                // =================================================
+                // RESPUESTA EXITOSA
+                // =================================================
+
+                return new JsonResult(new
+                {
+                    tieneError = false,
+
+                    mensaje =
+                        "El saldo de vacaciones se actualizó correctamente.",
+
+                    ajusteId =
+                        ajuste.Id,
+
+                    empleadoId =
+                        empleado.Id,
+
+                    empleado =
+                        empleado.NombreCompleto,
+
+                    saldoAnterior =
+                        saldoVisible,
+
+                    saldoAnteriorReal =
+                        saldoReal,
+
+                    nuevoSaldo =
+                        saldoResultante,
+
+                    diasAjuste =
+                        diasAjuste
+                });
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                logger.LogWarning(
+                    ex,
+                    "Conflicto de concurrencia al ajustar vacaciones."
+                );
+
+                return new JsonResult(new
+                {
+                    tieneError = true,
+                    mensaje =
+                        "La información fue modificada por otro usuario. " +
+                        "Actualiza los saldos e intenta nuevamente."
+                })
+                {
+                    StatusCode = 409
+                };
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(
+                    ex,
+                    "Error al guardar el ajuste individual de vacaciones."
+                );
+
+                return new JsonResult(new
+                {
+                    tieneError = true,
+                    mensaje =
+                        "Ocurrió un error al actualizar el saldo de vacaciones."
+                })
+                {
+                    StatusCode = 500
+                };
+            }
+        }
+
         public async Task<JsonResult> OnPostGuardarImportacionVacacionesAsync()
         {
+            await ConfigurarPermisosVacacionesAsync();
+            if (!PuedeEditarSaldoVacaciones)
+                return new JsonResult(new { tieneError = true, mensaje = "No tienes permisos para realizar esta operación." }) { StatusCode = 403 };
+
             ServerResponse resp = new(true, "No hay datos para guardar.");
 
             try
@@ -1821,6 +2116,10 @@ namespace ERPSEI.Areas.ERP.Pages
 
         public async Task<IActionResult> OnGetExportarVacacionesEmpleadosInfoAsync()
         {
+            await ConfigurarPermisosVacacionesAsync();
+            if (!PuedeExportarDetalleVacaciones)
+                return new JsonResult(new { tieneError = true, mensaje = "No tienes permisos para realizar esta operación." }) { StatusCode = 403 };
+
             try
             {
                 ExcelPackage.License.SetNonCommercialOrganization("ERPSEI");
@@ -1891,6 +2190,10 @@ namespace ERPSEI.Areas.ERP.Pages
 
         public async Task<JsonResult> OnPostImportarVacacionesAsync(IFormFile archivoExcel)
         {
+            await ConfigurarPermisosVacacionesAsync();
+            if (!PuedeEditarSaldoVacaciones)
+                return new JsonResult(new { tieneError = true, mensaje = "No tienes permisos para realizar esta operación." }) { StatusCode = 403 };
+
             ServerResponse resp = new(true, "No se pudo importar el archivo.");
 
             try
@@ -3024,9 +3327,8 @@ namespace ERPSEI.Areas.ERP.Pages
             return new JsonResult(resp);
         }*/
 
-        private async Task<decimal> OnGetObtenerDiasDisponiblesInternoAsync(
-    int empleadoId
-)
+        private async Task<ResumenVacacionesEmpleadoModel>
+            ObtenerResumenVacacionesCentralizadoAsync(int empleadoId)
         {
             var empleado =
                 await db.Empleados
@@ -3040,7 +3342,7 @@ namespace ERPSEI.Areas.ERP.Pages
                 empleado == null
             )
             {
-                return 0m;
+                return new ResumenVacacionesEmpleadoModel();
             }
 
 
@@ -3086,7 +3388,7 @@ namespace ERPSEI.Areas.ERP.Pages
                     );
 
 
-                return resumenImportado.Saldo;
+                return resumenImportado;
             }
 
 
@@ -3189,11 +3491,27 @@ namespace ERPSEI.Areas.ERP.Pages
             }
 
 
+            // =====================================================
+            // OBTENER AJUSTES INDIVIDUALES
+            // =====================================================
+
+            decimal ajustesIndividuales =
+                await ObtenerAjustesSaldoVacacionesAsync(
+                    empleado
+                );
+
+            // =====================================================
+            // CALCULAR ACUMULADAS CON AJUSTES
+            // =====================================================
+
             decimal acumuladas =
-                tipoAsignacion == "Legales"
-                    ? diasLegales
-                    : diasLegales +
-                      diasProporcionales;
+                (
+                    tipoAsignacion == "Legales"
+                        ? diasLegales
+                        : diasLegales +
+                          diasProporcionales
+                )
+                + ajustesIndividuales;
 
 
             // =====================================================
@@ -3296,12 +3614,46 @@ namespace ERPSEI.Areas.ERP.Pages
                 );
 
 
-            return Math.Max(
+            // =====================================================
+            // SALDO REAL CON AJUSTES INDIVIDUALES
+            // =====================================================
+
+            decimal saldoSinLimite =
                 acumuladas -
                 diasTomados -
-                diasVencidos,
-                0m
-            );
+                diasVencidos;
+
+            // Los compromisos de periodos futuros son informativos y no
+            // se vuelven a restar del saldo actual.
+            decimal futuras = solicitudesSaldo.Sum(s =>
+            {
+                if (s.EsVacacionAnticipada && !s.DescuentoAnticipadoAplicado)
+                    return s.DiasAnticipadosPendientesDescuento > 0m
+                        ? (decimal)s.DiasAnticipadosPendientesDescuento
+                        : (decimal)s.DiasSolicitados;
+
+                if (s.EsVacacionSiguientePeriodo && !s.DescuentoSiguientePeriodoAplicado)
+                    return (decimal)s.DiasPendientesSiguientePeriodo;
+
+                return 0m;
+            });
+
+            return new ResumenVacacionesEmpleadoModel
+            {
+                Acumuladas = acumuladas,
+                Tomadas = diasTomados,
+                Vencidas = diasVencidos,
+                Futuras = futuras,
+                SaldoSinLimite = saldoSinLimite,
+                Saldo = Math.Max(saldoSinLimite, 0m)
+            };
+        }
+
+        private async Task<decimal> OnGetObtenerDiasDisponiblesInternoAsync(
+            int empleadoId, bool aplicarLimiteCero = true)
+        {
+            var resumen = await ObtenerResumenVacacionesCentralizadoAsync(empleadoId);
+            return aplicarLimiteCero ? resumen.Saldo : resumen.SaldoSinLimite;
         }
 
         private async Task AplicarDescuentoVacacionesAnticipadasAsync(int empleadoId)
@@ -3950,333 +4302,27 @@ namespace ERPSEI.Areas.ERP.Pages
 
         public async Task<JsonResult> OnGetResumenVacaciones()
         {
-            var userEmail =
-                User.Identity?.Name;
+            Response.Headers["Cache-Control"] = "no-store, private";
+            var usuario = await userManager.FindByNameWithEmpleadoAsync(User.Identity?.Name);
+            if (usuario?.Empleado == null)
+                return new JsonResult(new { error = "Empleado no encontrado." });
 
+            var empleado = usuario.Empleado;
+            var resumen = await ObtenerResumenVacacionesCentralizadoAsync(empleado.Id);
+            string tipoAsignacion = empleado.SaldoVacacionesImportado.HasValue
+                ? "Importado + actualización automática"
+                : await ObtenerTipoVisualizacionVacacionesAsync();
 
-            var usuario =
-                await userManager
-                    .FindByNameWithEmpleadoAsync(
-                        userEmail
-                    );
-
-
-            if (
-                usuario == null ||
-                usuario.Empleado == null
-            )
+            return new JsonResult(new
             {
-                return new JsonResult(
-                    new
-                    {
-                        error =
-                            "Empleado no encontrado."
-                    }
-                );
-            }
-
-
-            var empleado =
-                usuario.Empleado;
-
-
-            // =====================================================
-            // APLICAR DESCUENTOS AUTOMÁTICOS PENDIENTES
-            // =====================================================
-
-            await AplicarDescuentoVacacionesAnticipadasAsync(
-                empleado.Id
-            );
-
-
-            await AplicarDescuentoVacacionesSiguientePeriodoAsync(
-                empleado.Id
-            );
-
-
-            // =====================================================
-            // SALDO IMPORTADO
-            // =====================================================
-
-            if (
-                empleado.SaldoVacacionesImportado.HasValue
-            )
-            {
-                ResumenVacacionesEmpleadoModel resumenImportado =
-                    await ObtenerResumenVacacionesImportadasAsync(
-                        empleado
-                    );
-
-
-                return new JsonResult(
-                    new
-                    {
-                        acumuladas =
-                            resumenImportado.Acumuladas,
-
-                        tomadas =
-                            resumenImportado.Tomadas,
-
-                        vencidas =
-                            resumenImportado.Vencidas,
-
-                        futuras =
-                            resumenImportado.Futuras,
-
-                        saldo =
-                            resumenImportado.Saldo,
-
-                        fecha =
-                            DateTime.Now.ToString(
-                                "dd-MM-yyyy"
-                            ),
-
-                        tipoAsignacion =
-                            "Importado + actualización automática"
-                    }
-                );
-            }
-
-
-            // =====================================================
-            // CÁLCULO NORMAL
-            // =====================================================
-
-            var fechaHoy =
-                DateTime.Today;
-
-
-            var fechaIngreso =
-                empleado.FechaIngreso.Date;
-
-
-            string tipoAsignacion =
-                await ObtenerTipoVisualizacionVacacionesAsync();
-
-
-            var periodos =
-                await ObtenerPeriodosVacacionesConSaldoAsync(
-                    empleado.Id,
-                    fechaIngreso,
-                    fechaHoy
-                );
-
-
-            var periodosVigentes =
-                periodos
-                    .Where(
-                        p =>
-                            p.EstaVigente
-                    )
-                    .ToList();
-
-
-            decimal diasLegales =
-                periodosVigentes
-                    .Sum(
-                        p =>
-                            p.DiasGenerados
-                    );
-
-
-            decimal diasTomados =
-                periodosVigentes
-                    .Sum(
-                        p =>
-                            p.DiasTomados
-                    );
-
-
-            decimal diasVencidos =
-                periodos
-                    .Where(
-                        p =>
-                            !p.EstaVigente
-                    )
-                    .Sum(
-                        p =>
-                            p.DiasDisponibles
-                    );
-
-
-            int aniosCumplidos =
-                fechaHoy.Year -
-                fechaIngreso.Year;
-
-
-            if (
-                fechaHoy <
-                fechaIngreso.AddYears(
-                    aniosCumplidos
-                )
-            )
-            {
-                aniosCumplidos--;
-            }
-
-
-            decimal diasProporcionales =
-                0m;
-
-
-            if (
-                tipoAsignacion ==
-                "LegalesProporcionales"
-            )
-            {
-                var fechaBase =
-                    aniosCumplidos >= 1
-                        ? fechaIngreso.AddYears(
-                            aniosCumplidos
-                        )
-                        : fechaIngreso;
-
-
-                decimal diasProximoAnio =
-                    ObtenerDiasVacacionesPorAntiguedad(
-                        aniosCumplidos + 1
-                    );
-
-
-                diasProporcionales =
-                    Math.Round(
-                        (
-                            diasProximoAnio /
-                            365m
-                        )
-                        *
-                        (decimal)(
-                            fechaHoy -
-                            fechaBase
-                        ).TotalDays,
-                        1
-                    );
-            }
-
-
-            decimal acumuladas =
-                tipoAsignacion ==
-                    "Legales"
-                    ? diasLegales
-                    : diasLegales +
-                      diasProporcionales;
-
-
-            // =====================================================
-            // VACACIONES FUTURAS VISUALES
-            // =====================================================
-
-            decimal diasAnticipadasVisuales =
-                await db.SolicitudesVacaciones
-                    .Where(
-                        s =>
-                            s.EmpleadoId ==
-                                empleado.Id
-                            &&
-                            s.EsVacacionAnticipada
-                            &&
-                            s.Estado !=
-                                EstadoSolicitud.Rechazado
-                            &&
-                            !s.DescuentoAnticipadoAplicado
-                    )
-                    .SumAsync(
-                        s =>
-                            (decimal?)
-                            s.DiasSolicitados
-                    )
-                ?? 0m;
-
-
-            decimal diasSiguientePeriodoVisuales =
-                await db.SolicitudesVacaciones
-                    .Where(
-                        s =>
-                            s.EmpleadoId ==
-                                empleado.Id
-                            &&
-                            s.EsVacacionSiguientePeriodo
-                            &&
-                            s.Estado !=
-                                EstadoSolicitud.Rechazado
-                            &&
-                            !s.DescuentoSiguientePeriodoAplicado
-                    )
-                    .SumAsync(
-                        s =>
-                            (decimal?)
-                            s.DiasPendientesSiguientePeriodo
-                    )
-                ?? 0m;
-
-
-            decimal diasFuturasVisuales =
-                diasAnticipadasVisuales +
-                diasSiguientePeriodoVisuales;
-
-
-            // =====================================================
-            // ANTICIPADAS PENDIENTES DE DESCUENTO
-            // =====================================================
-
-            decimal diasFuturasDescontables =
-                await db.SolicitudesVacaciones
-                    .Where(
-                        s =>
-                            s.EmpleadoId ==
-                                empleado.Id
-                            &&
-                            s.EsVacacionAnticipada
-                            &&
-                            s.Estado ==
-                                EstadoSolicitud.Aprobado
-                            &&
-                            !s.DescuentoAnticipadoAplicado
-                    )
-                    .SumAsync(
-                        s =>
-                            (decimal?)
-                            s.DiasSolicitados
-                    )
-                ?? 0m;
-
-
-            decimal saldo =
-                Math.Max(
-                    acumuladas -
-                    diasTomados -
-                    diasFuturasDescontables,
-                    0m
-                );
-
-
-            return new JsonResult(
-                new
-                {
-                    acumuladas =
-                        acumuladas,
-
-                    tomadas =
-                        diasTomados,
-
-                    vencidas =
-                        diasVencidos,
-
-                    futuras =
-                        diasFuturasVisuales,
-
-                    saldo =
-                        saldo,
-
-                    fecha =
-                        DateTime.Now.ToString(
-                            "dd-MM-yyyy"
-                        ),
-
-                    tipoAsignacion =
-                        tipoAsignacion
-                }
-            );
+                acumuladas = resumen.Acumuladas,
+                tomadas = resumen.Tomadas,
+                vencidas = resumen.Vencidas,
+                futuras = resumen.Futuras,
+                saldo = resumen.Saldo,
+                fecha = DateTime.Now.ToString("dd-MM-yyyy"),
+                tipoAsignacion
+            });
         }
 
         /*public async Task<JsonResult> OnGetResumenVacaciones()
@@ -4379,7 +4425,9 @@ namespace ERPSEI.Areas.ERP.Pages
             bool tieneSaldoImportado =
                 empleado.SaldoVacacionesImportado.HasValue;
 
-            string mensaje = tieneSaldoImportado
+            bool tieneAjustes = await ObtenerAjustesSaldoVacacionesAsync(empleado) != 0m;
+
+            string mensaje = (tieneSaldoImportado || tieneAjustes)
                 ? $"Tienes hasta {diasPorVencer:0.##} día(s) de vacaciones " +
                   $"que podrían vencer el " +
                   $"{periodoPorVencer.FechaVencimiento:dd/MM/yyyy}. " +
@@ -4403,212 +4451,13 @@ namespace ERPSEI.Areas.ERP.Pages
 
         public async Task<JsonResult> OnGetObtenerDiasDisponibles()
         {
-            var userEmail =
-                User.Identity?.Name;
+            Response.Headers["Cache-Control"] = "no-store, private";
+            var usuario = await userManager.FindByNameWithEmpleadoAsync(User.Identity?.Name);
+            if (usuario?.Empleado == null)
+                return new JsonResult(0m);
 
-
-            var usuario =
-                await userManager
-                    .FindByNameWithEmpleadoAsync(
-                        userEmail
-                    );
-
-
-            if (
-                usuario == null ||
-                usuario.Empleado == null
-            )
-            {
-                return new JsonResult(
-                    0
-                );
-            }
-
-
-            var empleado =
-                usuario.Empleado;
-
-
-            // =====================================================
-            // APLICAR DESCUENTOS AUTOMÁTICOS PENDIENTES
-            // =====================================================
-
-            await AplicarDescuentoVacacionesAnticipadasAsync(
-                empleado.Id
-            );
-
-
-            await AplicarDescuentoVacacionesSiguientePeriodoAsync(
-                empleado.Id
-            );
-
-
-            // =====================================================
-            // SALDO IMPORTADO
-            // =====================================================
-
-            if (
-                empleado.SaldoVacacionesImportado.HasValue
-            )
-            {
-                ResumenVacacionesEmpleadoModel resumenImportado =
-                    await ObtenerResumenVacacionesImportadasAsync(
-                        empleado
-                    );
-
-
-                return new JsonResult(
-                    resumenImportado.Saldo
-                );
-            }
-
-
-            // =====================================================
-            // CÁLCULO NORMAL
-            // =====================================================
-
-            var fechaHoy =
-                DateTime.Today;
-
-
-            var fechaIngreso =
-                empleado.FechaIngreso.Date;
-
-
-            string tipoAsignacion =
-                await ObtenerTipoVisualizacionVacacionesAsync();
-
-
-            var periodos =
-                await ObtenerPeriodosVacacionesConSaldoAsync(
-                    empleado.Id,
-                    fechaIngreso,
-                    fechaHoy
-                );
-
-
-            var periodosVigentes =
-                periodos
-                    .Where(
-                        p =>
-                            p.EstaVigente
-                    )
-                    .ToList();
-
-
-            decimal diasLegales =
-                periodosVigentes
-                    .Sum(
-                        p =>
-                            p.DiasGenerados
-                    );
-
-
-            decimal diasTomados =
-                periodosVigentes
-                    .Sum(
-                        p =>
-                            p.DiasTomados
-                    );
-
-
-            int aniosCumplidos =
-                fechaHoy.Year -
-                fechaIngreso.Year;
-
-
-            if (
-                fechaHoy <
-                fechaIngreso.AddYears(
-                    aniosCumplidos
-                )
-            )
-            {
-                aniosCumplidos--;
-            }
-
-
-            decimal diasProporcionales =
-                0m;
-
-
-            if (
-                tipoAsignacion ==
-                "LegalesProporcionales"
-            )
-            {
-                var fechaBase =
-                    aniosCumplidos >= 1
-                        ? fechaIngreso.AddYears(
-                            aniosCumplidos
-                        )
-                        : fechaIngreso;
-
-
-                decimal diasProximoAnio =
-                    ObtenerDiasVacacionesPorAntiguedad(
-                        aniosCumplidos + 1
-                    );
-
-
-                diasProporcionales =
-                    Math.Round(
-                        (
-                            diasProximoAnio /
-                            365m
-                        )
-                        *
-                        (decimal)(
-                            fechaHoy -
-                            fechaBase
-                        ).TotalDays,
-                        1
-                    );
-            }
-
-
-            decimal acumuladas =
-                tipoAsignacion ==
-                    "Legales"
-                    ? diasLegales
-                    : diasLegales +
-                      diasProporcionales;
-
-
-            decimal diasFuturasDescontables =
-                await db.SolicitudesVacaciones
-                    .Where(
-                        s =>
-                            s.EmpleadoId ==
-                                empleado.Id
-                            &&
-                            s.EsVacacionAnticipada
-                            &&
-                            s.Estado ==
-                                EstadoSolicitud.Aprobado
-                            &&
-                            !s.DescuentoAnticipadoAplicado
-                    )
-                    .SumAsync(
-                        s =>
-                            (decimal?)
-                            s.DiasSolicitados
-                    )
-                ?? 0m;
-
-
-            decimal saldo =
-                Math.Max(
-                    acumuladas -
-                    diasTomados -
-                    diasFuturasDescontables,
-                    0m
-                );
-
-
-            return new JsonResult(
-                saldo
-            );
+            decimal saldo = await OnGetObtenerDiasDisponiblesInternoAsync(usuario.Empleado.Id);
+            return new JsonResult(Math.Round(saldo, 2, MidpointRounding.AwayFromZero));
         }
 
         /*public async Task<JsonResult> OnGetObtenerDiasDisponibles()
@@ -5490,7 +5339,7 @@ namespace ERPSEI.Areas.ERP.Pages
         {
             await ConfigurarPermisosVacacionesAsync();
 
-            if (!PuedeExportarDetalleVacaciones)
+            if (!PuedeEditarSaldoVacaciones)
             {
                 return new JsonResult(new
                 {

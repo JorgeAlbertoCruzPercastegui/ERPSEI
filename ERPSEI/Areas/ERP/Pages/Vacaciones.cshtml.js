@@ -16,7 +16,7 @@ let diasDisponiblesActuales = 0;
 
 const postOptions = { headers: { "RequestVerificationToken": $('input[name="__RequestVerificationToken"]').val() } }
 
-document.addEventListener("DOMContentLoaded", function (event) {
+document.addEventListener("DOMContentLoaded", function(event) {
     table = $("#table");
     tableSolicitudesAutorizar = $("#tableSolicitudesAutorizar");
     tableVacacionesEquipo = $("#tableVacacionesEquipo");
@@ -27,7 +27,7 @@ document.addEventListener("DOMContentLoaded", function (event) {
     if (dlg) {
         dlgModal = new bootstrap.Modal(dlg, null);
 
-        dlg.addEventListener('hidden.bs.modal', function (event) {
+        dlg.addEventListener('hidden.bs.modal', function(event) {
             onCerrarClick();
         });
     } else {
@@ -50,6 +50,16 @@ document.addEventListener("DOMContentLoaded", function (event) {
     cargarVacacionesTomadas();
     cargarAvisoVacacionesPorVencer();
 
+    const modalSaldosVacaciones = document.getElementById("modalVacacionesEmpleadosInfo");
+    if (modalSaldosVacaciones) {
+        modalSaldosVacaciones.addEventListener("hide.bs.modal", function(event) {
+            if (guardandoAjusteVacaciones || confirmandoAjusteVacaciones) event.preventDefault();
+        });
+        modalSaldosVacaciones.addEventListener("hidden.bs.modal", function() {
+            cerrarEdicionSaldoVacaciones();
+        });
+    }
+
     // Eventos para calcular días
     const inpFechaInicio = document.getElementById("inpFechaInicio");
     const inpFechaFin = document.getElementById("inpFechaFin");
@@ -58,12 +68,12 @@ document.addEventListener("DOMContentLoaded", function (event) {
     if (inpFechaFin) inpFechaFin.addEventListener("change", calcularDiasSolicitados);
 
     // Evento para vacaciones anticipadas
-    $("#chkVacacionesAnticipadas").on("change", function () {
+    $("#chkVacacionesAnticipadas").on("change", function() {
         toggleVacacionesAnticipadasAviso();
         calcularDiasSolicitados();
     });
 
-    $("#chkVacacionesSiguientePeriodo").on("change", function () {
+    $("#chkVacacionesSiguientePeriodo").on("change", function() {
         toggleVacacionesSiguientePeriodoAviso();
         calcularDiasSolicitados();
     });
@@ -89,13 +99,13 @@ document.addEventListener("DOMContentLoaded", function (event) {
 });
 
 function getIdSelections() {
-    return $.map(table.bootstrapTable('getSelections'), function (row) {
+    return $.map(table.bootstrapTable('getSelections'), function(row) {
         return row.id
     })
 }
 
 function responseHandler(res) {
-    $.each(res, function (i, row) {
+    $.each(res, function(i, row) {
         row.state = $.inArray(row.id, selections) !== -1
     })
 
@@ -147,27 +157,27 @@ function accionesFormatter(value, row) {
 }
 
 window.accionesEventsVacaciones = {
-    'click .accion-ver': function (e, value, row) {
+    'click .accion-ver': function(e, value, row) {
         verDetalleVacacion(row.id);
     },
 
-    'click .accion-editar': function (e, value, row) {
+    'click .accion-editar': function(e, value, row) {
         abrirEditarVacacion(row);
     },
 
-    'click .accion-aprobar-jefe': function (e, value, row) {
+    'click .accion-aprobar-jefe': function(e, value, row) {
         aprobarJefeDirectoVacacion(row.id);
     },
 
-    'click .accion-rechazar-jefe': function (e, value, row) {
+    'click .accion-rechazar-jefe': function(e, value, row) {
         rechazarJefeDirectoVacacion(row.id);
     },
 
-    'click .accion-aprobar-th': function (e, value, row) {
+    'click .accion-aprobar-th': function(e, value, row) {
         aprobarTHVacacion(row.id);
     },
 
-    'click .accion-rechazar-th': function (e, value, row) {
+    'click .accion-rechazar-th': function(e, value, row) {
         rechazarTHVacacion(row.id);
     }
 };
@@ -190,11 +200,11 @@ function operateFormatter(value, row, index) {
 }
 
 window.operateEvents = {
-    'click .see': function (e, value, row, index) {
+    'click .see': function(e, value, row, index) {
         initSolicitudVacacionesDialog(VER, row);
     },
 
-    'click .edit': function (e, value, row, index) {
+    'click .edit': function(e, value, row, index) {
         initSolicitudVacacionesDialog(EDITAR, row);
 
         //table.bootstrapTable('remove', {
@@ -410,7 +420,7 @@ function accionesVacacionesEquipoFormatter(
 window.accionesVacacionesEquipoEvents = {
 
     "click .btn-ver-vacaciones-equipo":
-        function (
+        function(
             e,
             value,
             row,
@@ -467,27 +477,27 @@ async function abrirDetalleVacacionesEquipo(
 
         $("#tdEquipoAcumuladas")
             .text(
-                `${Number(data.acumuladas || 0).toFixed(1)} días`
+                `${Number(data.acumuladas || 0).toFixed(2)} días`
             );
 
         $("#tdEquipoTomadas")
             .text(
-                `${Number(data.tomadas || 0).toFixed(1)} días`
+                `${Number(data.tomadas || 0).toFixed(2)} días`
             );
 
         $("#tdEquipoVencidas")
             .text(
-                `${Number(data.vencidas || 0).toFixed(1)} días`
+                `${Number(data.vencidas || 0).toFixed(2)} días`
             );
 
         $("#tdEquipoFuturas")
             .text(
-                `${Number(data.futuras || 0).toFixed(1)} días`
+                `${Number(data.futuras || 0).toFixed(2)} días`
             );
 
         $("#tdEquipoSaldo")
             .text(
-                `${Number(data.saldo || 0).toFixed(1)} días`
+                `${Number(data.saldo || 0).toFixed(2)} días`
             );
 
 
@@ -663,7 +673,7 @@ function renderHistorialVacacionesEquipo() {
 
 
     registrosPagina.forEach(
-        function (item) {
+        function(item) {
 
             const tr =
                 document.createElement(
@@ -967,38 +977,38 @@ function initTableVacacionesEquipo() {
         });
 }
 
-    function diasVacacionesEquipoFormatter(
-        value
-    ) {
+function diasVacacionesEquipoFormatter(
+    value
+) {
 
-        const dias =
-            Number(
-                value ?? 0
-            );
+    const dias =
+        Number(
+            value ?? 0
+        );
 
-        return `
+    return `
             <span>
-                ${dias.toFixed(1)} días
+                ${dias.toFixed(2)} días
             </span>
         `;
-    }
+}
 
 
-    function saldoVacacionesEquipoFormatter(
-        value
-    ) {
+function saldoVacacionesEquipoFormatter(
+    value
+) {
 
-        const dias =
-            Number(
-                value ?? 0
-            );
+    const dias =
+        Number(
+            value ?? 0
+        );
 
-        return `
+    return `
             <span class="fw-bold">
-                ${dias.toFixed(1)} días
+                ${dias.toFixed(2)} días
             </span>
         `;
-    }
+}
 
 function refrescarTablasVacaciones() {
     if (table && table.length) {
@@ -1020,7 +1030,7 @@ function aprobarJefeDirectoVacacion(idSolicitud) {
                 $('input[name="__RequestVerificationToken"]').val()
         },
 
-        success: function (resp) {
+        success: function(resp) {
             if (resp.tieneError) {
                 showError(
                     "Vacaciones",
@@ -1041,7 +1051,7 @@ function aprobarJefeDirectoVacacion(idSolicitud) {
             cargarAvisoVacacionesPorVencer();
         },
 
-        error: function () {
+        error: function() {
             showError(
                 "Vacaciones",
                 "No se pudo aprobar la solicitud."
@@ -1179,7 +1189,7 @@ function guardarEdicionVacacion() {
                 $("#editComentarioEmpleado").val()
         },
 
-        success: function (resp) {
+        success: function(resp) {
             if (resp.tieneError) {
                 showError(
                     "Editar Vacación",
@@ -1208,7 +1218,7 @@ function guardarEdicionVacacion() {
             cargarAvisoVacacionesPorVencer();
         },
 
-        error: function () {
+        error: function() {
             showError(
                 "Editar Vacación",
                 "No se pudo guardar la edición."
@@ -1221,7 +1231,7 @@ function verDetalleVacacion(id) {
     $.get(
         `/ERP/Vacaciones?handler=DetalleVacacion&id=${id}`,
 
-        function (resp) {
+        function(resp) {
             if (resp.tieneError) {
                 showError(
                     "Vacaciones",
@@ -1322,7 +1332,7 @@ function rechazarJefeDirectoVacacion(idSolicitud) {
                 $('input[name="__RequestVerificationToken"]').val()
         },
 
-        success: function (resp) {
+        success: function(resp) {
             if (resp.tieneError) {
                 showError(
                     "Vacaciones",
@@ -1343,7 +1353,7 @@ function rechazarJefeDirectoVacacion(idSolicitud) {
             cargarAvisoVacacionesPorVencer();
         },
 
-        error: function () {
+        error: function() {
             showError(
                 "Vacaciones",
                 "No se pudo rechazar la solicitud."
@@ -1365,7 +1375,7 @@ function aprobarTHVacacion(idSolicitud) {
                 $('input[name="__RequestVerificationToken"]').val()
         },
 
-        success: function (resp) {
+        success: function(resp) {
             if (resp.tieneError) {
                 showError(
                     "Vacaciones",
@@ -1386,7 +1396,7 @@ function aprobarTHVacacion(idSolicitud) {
             cargarAvisoVacacionesPorVencer();
         },
 
-        error: function () {
+        error: function() {
             showError(
                 "Vacaciones",
                 "No se pudo aprobar la solicitud en TH."
@@ -1408,7 +1418,7 @@ function rechazarTHVacacion(idSolicitud) {
                 $('input[name="__RequestVerificationToken"]').val()
         },
 
-        success: function (resp) {
+        success: function(resp) {
             if (resp.tieneError) {
                 showError(
                     "Vacaciones",
@@ -1429,7 +1439,7 @@ function rechazarTHVacacion(idSolicitud) {
             cargarAvisoVacacionesPorVencer();
         },
 
-        error: function () {
+        error: function() {
             showError(
                 "Vacaciones",
                 "No se pudo rechazar la solicitud en TH."
@@ -1973,7 +1983,7 @@ function calcularDiasSolicitados() {
             output.innerHTML =
                 `<span class="text-danger">` +
                 `${totalDias} días ` +
-                `(excede saldo disponible de ${diasDisponiblesActuales.toFixed(1)} días)` +
+                `(excede saldo disponible de ${diasDisponiblesActuales.toFixed(2)} días)` +
                 `</span>`;
 
         } else if (
@@ -2004,7 +2014,7 @@ function calcularDiasSolicitados() {
                 output.innerHTML =
                     `<span class="text-warning fw-bold">` +
                     `${totalDias} días ` +
-                    `(${diasFuturos.toFixed(1)} día(s) a cuenta del siguiente periodo)` +
+                    `(${diasFuturos.toFixed(2)} día(s) a cuenta del siguiente periodo)` +
                     `</span>`;
 
             } else {
@@ -2023,10 +2033,10 @@ function calcularDiasSolicitados() {
 
 
         lblDisponibles.innerText =
-            restante.toFixed(1);
+            restante.toFixed(2);
 
         tdSaldo.innerText =
-            `${restante.toFixed(1)} días`;
+            `${restante.toFixed(2)} días`;
 
     } else {
 
@@ -2035,10 +2045,10 @@ function calcularDiasSolicitados() {
 
         lblDisponibles.innerText =
             diasDisponiblesActuales
-                .toFixed(1);
+                .toFixed(2);
 
         tdSaldo.innerText =
-            `${diasDisponiblesActuales.toFixed(1)} días`;
+            `${diasDisponiblesActuales.toFixed(2)} días`;
     }
 }
 
@@ -2090,21 +2100,21 @@ async function obtenerDiasDisponibles() {
     try {
         const response =
             await fetch(
-                "/ERP/Vacaciones?handler=ObtenerDiasDisponibles"
+                "/ERP/Vacaciones?handler=ObtenerDiasDisponibles",
+                { cache: "no-store", credentials: "same-origin" }
             );
 
-        const dias =
-            await response.json();
+        if (!response.ok) throw new Error("No se pudo consultar el saldo.");
+        const dias = await response.json();
+        if (typeof dias !== "number" || !Number.isFinite(dias)) throw new Error("Saldo inválido.");
+        const perfil = document.getElementById("saldoVacacionesPerfil");
+        if (perfil) perfil.textContent = `${dias.toFixed(2)} día(s)`;
 
         diasDisponiblesActuales =
             dias;
 
-        document
-            .getElementById(
-                "lblDiasDisponibles"
-            )
-            .innerText =
-            dias.toFixed(1);
+        const lblDisponible = document.getElementById("lblDiasDisponibles");
+        if (lblDisponible) lblDisponible.textContent = dias.toFixed(2);
 
     } catch (error) {
 
@@ -2121,7 +2131,7 @@ function cargarResumenVacaciones() {
 
         null,
 
-        function (resp) {
+        function(resp) {
             if (resp.error) {
 
                 showError(
@@ -2138,7 +2148,7 @@ function cargarResumenVacaciones() {
                     "tdAcumuladas"
                 )
                 .innerText =
-                `${resp.acumuladas.toFixed(1)} días`;
+                `${resp.acumuladas.toFixed(2)} días`;
 
 
             document
@@ -2146,7 +2156,7 @@ function cargarResumenVacaciones() {
                     "tdTomadas"
                 )
                 .innerText =
-                `${resp.tomadas.toFixed(1)} días`;
+                `${resp.tomadas.toFixed(2)} días`;
 
 
             document
@@ -2154,7 +2164,7 @@ function cargarResumenVacaciones() {
                     "tdVencidas"
                 )
                 .innerText =
-                `${(resp.vencidas || 0).toFixed(1)} días`;
+                `${(resp.vencidas || 0).toFixed(2)} días`;
 
 
             document
@@ -2162,7 +2172,7 @@ function cargarResumenVacaciones() {
                     "tdFuturas"
                 )
                 .innerText =
-                `${(resp.futuras || 0).toFixed(1)} días`;
+                `${(resp.futuras || 0).toFixed(2)} días`;
 
 
             document
@@ -2170,7 +2180,7 @@ function cargarResumenVacaciones() {
                     "tdSaldoTotal"
                 )
                 .innerText =
-                `${resp.saldo.toFixed(1)} días`;
+                `${resp.saldo.toFixed(2)} días`;
 
 
             document
@@ -2178,14 +2188,14 @@ function cargarResumenVacaciones() {
                     "lblDiasDisponibles"
                 )
                 .innerText =
-                `${resp.saldo.toFixed(1)}`;
+                `${resp.saldo.toFixed(2)}`;
 
 
             diasDisponiblesActuales =
                 resp.saldo;
         },
 
-        function (error) {
+        function(error) {
             console.error(
                 "Error al cargar resumen:",
                 error
@@ -2264,7 +2274,7 @@ function onBuscarClick() {
 
         oParams,
 
-        function (resp) {
+        function(resp) {
 
             if (resp.tieneError) {
 
@@ -2303,7 +2313,7 @@ function onBuscarClick() {
             );
         },
 
-        function (error) {
+        function(error) {
             showError(
                 "Error",
                 error
@@ -2320,7 +2330,7 @@ function onBuscarClick() {
             "#filtros .form-control, #filtros .form-select"
         )
         .forEach(
-            function (e) {
+            function(e) {
                 e.value =
                     "";
             }
@@ -2328,7 +2338,7 @@ function onBuscarClick() {
 }
 
 $(document).ready(
-    function () {
+    function() {
 
         autoCompletar(
             "#inpFiltroEmpleado"
@@ -2439,7 +2449,7 @@ function onGuardarClick() {
 
         oParams,
 
-        function (resp) {
+        function(resp) {
 
             if (resp.tieneError) {
 
@@ -2454,7 +2464,7 @@ function onGuardarClick() {
                         ``;
 
                     resp.errores.forEach(
-                        function (error) {
+                        function(error) {
 
                             summary +=
                                 `<li>${error}</li>`;
@@ -2611,7 +2621,7 @@ function onGuardarClick() {
             );
         },
 
-        function (error) {
+        function(error) {
 
             showError(
                 "Error",
@@ -2780,7 +2790,7 @@ async function cargarPoliticaVacaciones(
 document.addEventListener(
     "DOMContentLoaded",
 
-    function () {
+    function() {
 
         const selTipoPolitica =
             document.getElementById(
@@ -2800,7 +2810,7 @@ document.addEventListener(
                 .addEventListener(
                     "shown.bs.modal",
 
-                    function () {
+                    function() {
 
                         const tipo =
                             selTipoPolitica
@@ -2822,7 +2832,7 @@ document.addEventListener(
                 .addEventListener(
                     "change",
 
-                    function () {
+                    function() {
 
                         cargarPoliticaVacaciones(
                             this.value
@@ -3203,7 +3213,7 @@ function guardarAsignacionVacaciones() {
                 tipoAsignacion
         },
 
-        function (resp) {
+        function(resp) {
 
             if (resp.tieneError) {
 
@@ -3250,7 +3260,7 @@ function guardarAsignacionVacaciones() {
             );
         },
 
-        function (error) {
+        function(error) {
 
             showError(
                 "Error",
@@ -3263,11 +3273,11 @@ function guardarAsignacionVacaciones() {
 }
 
 $(document).ready(
-    function () {
+    function() {
 
         $('#tableVacaciones tbody tr')
             .each(
-                function () {
+                function() {
 
                     var estado =
                         $(this)
@@ -3415,17 +3425,17 @@ function mostrarConfirmacion(mensaje) {
 }
 
 $(document).ready(
-    function () {
+    function() {
 
         $('#tableVacaciones')
             .on(
                 'post-body.bs.table',
 
-                function () {
+                function() {
 
                     $('#tableVacaciones tbody tr')
                         .each(
-                            function () {
+                            function() {
 
                                 var estado =
                                     $(this)
@@ -3467,7 +3477,7 @@ $(document).ready(
 document.addEventListener(
     "DOMContentLoaded",
 
-    function () {
+    function() {
 
         const selTipoPolitica =
             document.getElementById(
@@ -3481,7 +3491,7 @@ document.addEventListener(
                 .addEventListener(
                     "change",
 
-                    function () {
+                    function() {
 
                         const tipo =
                             this.value;
@@ -3510,7 +3520,7 @@ document.addEventListener(
 document.addEventListener(
     "DOMContentLoaded",
 
-    function () {
+    function() {
 
         const editFechaInicio =
             document.getElementById(
@@ -3559,7 +3569,7 @@ function cargarAvisoVacacionesPorVencer() {
     $.get(
         "/ERP/Vacaciones?handler=AvisoVacacionesPorVencer",
 
-        function (resp) {
+        function(resp) {
 
             if (
                 !resp ||
@@ -3592,11 +3602,9 @@ function cargarAvisoVacacionesPorVencer() {
                 `Tienes ${resp.dias} día(s) de vacaciones próximos a vencer. Fecha límite: ${resp.fechaVencimiento}.`;
 
 
-            $("#rowAvisoVacacionesPorVencer .alert")
-                .html(`
-                    <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                    ${mensaje}
-                `);
+            const alerta = $("#rowAvisoVacacionesPorVencer .alert");
+            alerta.empty().append($("<i>").addClass("bi bi-exclamation-triangle-fill me-2"));
+            alerta.append(document.createTextNode(mensaje));
 
 
             $("#rowAvisoVacacionesPorVencer")
@@ -3883,103 +3891,147 @@ function guardarImportacionVacaciones() {
 // =========================================================
 
 let vacacionesEmpleadosData = [];
+
 let vacacionesEmpleadosFiltrados = [];
 
 let paginaActualVacaciones = 1;
 
 const registrosPorPaginaVacaciones = 10;
 
+// Edición individual de saldos
+
+let empleadoSaldoSeleccionado = null;
+
+let guardandoAjusteVacaciones = false;
+let confirmandoAjusteVacaciones = false;
+
 
 // =========================================================
 // ABRIR MODAL SALDOS ACTUALES DE VACACIONES
 // =========================================================
 
-function abrirModalVacacionesEmpleados() {
+async function abrirModalVacacionesEmpleados() {
 
-    fetch(
-        "/ERP/Vacaciones?handler=VacacionesEmpleadosInfo"
-    )
-        .then(
-            resp =>
-                resp.json()
-        )
+    try {
 
-        .then(
-            data => {
+        await cargarSaldosVacacionesEmpleados(false);
 
-                vacacionesEmpleadosData =
-                    Array.isArray(data)
-                        ? data
-                        : [];
+        cerrarEdicionSaldoVacaciones();
 
+        const modalImportacion =
+            document.getElementById(
+                "modalImportarVacaciones"
+            );
 
-                vacacionesEmpleadosFiltrados =
-                    [...vacacionesEmpleadosData];
+        const modalElement =
+            document.getElementById(
+                "modalVacacionesEmpleadosInfo"
+            );
 
+        if (!modalElement) {
+            return;
+        }
 
-                paginaActualVacaciones =
-                    1;
+        const modal =
+            bootstrap.Modal.getOrCreateInstance(
+                modalElement
+            );
 
+        // Evitar ventanas modales superpuestas
 
-                const inputBuscar =
-                    document.getElementById(
-                        "txtBuscarVacacionesEmpleado"
-                    );
+        if (
+            modalImportacion &&
+            modalImportacion.classList.contains("show")
+        ) {
 
+            modalImportacion.addEventListener(
+                "hidden.bs.modal",
+                function() {
+                    modal.show();
+                },
+                { once: true }
+            );
 
-                if (inputBuscar) {
+            bootstrap.Modal
+                .getOrCreateInstance(modalImportacion)
+                .hide();
 
-                    inputBuscar.value = "";
+        } else {
 
-                    // Evitamos acumular listeners
-                    inputBuscar.oninput =
-                        filtrarVacacionesEmpleados;
-                }
+            modal.show();
+        }
 
+    } catch (error) {
 
-                renderizarTablaVacacionesEmpleados();
-
-
-                const modalElement =
-                    document.getElementById(
-                        "modalVacacionesEmpleadosInfo"
-                    );
-
-
-                let modal =
-                    bootstrap.Modal.getInstance(
-                        modalElement
-                    );
-
-
-                if (!modal) {
-
-                    modal =
-                        new bootstrap.Modal(
-                            modalElement
-                        );
-                }
-
-
-                modal.show();
-            }
-        )
-
-        .catch(
-            error => {
-
-                console.error(
-                    "Error al consultar saldos de vacaciones:",
-                    error
-                );
-
-
-                showError(
-                    "Saldos vacaciones",
-                    "No se pudo consultar la información."
-                );
-            }
+        console.error(
+            "Error al consultar saldos de vacaciones:",
+            error
         );
+
+        showError(
+            "Saldos vacaciones",
+            error.message ||
+            "No se pudo consultar la información."
+        );
+    }
+}
+
+// =========================================================
+// CARGAR Y ACTUALIZAR SALDOS DE VACACIONES
+// =========================================================
+
+async function cargarSaldosVacacionesEmpleados(
+    conservarBusqueda = true
+) {
+
+    const response = await fetch(
+        "/ERP/Vacaciones?handler=VacacionesEmpleadosInfo",
+        {
+            method: "GET",
+            cache: "no-store",
+            credentials: "same-origin"
+        }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || !Array.isArray(data)) {
+
+        throw new Error(
+            data?.mensaje ||
+            "No fue posible recuperar los saldos."
+        );
+    }
+
+    vacacionesEmpleadosData = data;
+
+    const inputBuscar =
+        document.getElementById(
+            "txtBuscarVacacionesEmpleado"
+        );
+
+    const paginaAnterior =
+        paginaActualVacaciones;
+
+    if (inputBuscar) {
+
+        inputBuscar.oninput =
+            filtrarVacacionesEmpleados;
+
+        if (!conservarBusqueda) {
+
+            inputBuscar.value = "";
+        }
+    }
+
+    const texto = (inputBuscar?.value || "").trim().toLowerCase();
+    vacacionesEmpleadosFiltrados = texto.length < 3
+        ? [...vacacionesEmpleadosData]
+        : vacacionesEmpleadosData.filter(x =>
+            (x.empleado || "").toLowerCase().includes(texto) ||
+            (x.email || "").toLowerCase().includes(texto));
+    paginaActualVacaciones = conservarBusqueda ? paginaAnterior : 1;
+    renderizarTablaVacacionesEmpleados();
 }
 
 
@@ -4074,6 +4126,10 @@ function filtrarVacacionesEmpleados() {
 // RENDERIZAR TABLA
 // =========================================================
 
+// =========================================================
+// RENDERIZAR TABLA DE SALDOS ACTUALES
+// =========================================================
+
 function renderizarTablaVacacionesEmpleados() {
 
     const tbody =
@@ -4081,18 +4137,17 @@ function renderizarTablaVacacionesEmpleados() {
             "tbodyVacacionesEmpleadosInfo"
         );
 
-
-    if (!tbody)
+    if (!tbody) {
         return;
+    }
 
+    tbody.replaceChildren();
 
-    tbody.innerHTML =
-        "";
-
+    const puedeEditar =
+        tbody.closest("table").querySelector("thead [data-columna-acciones-vacaciones]") !== null;
 
     const totalRegistros =
         vacacionesEmpleadosFiltrados.length;
-
 
     const totalPaginas =
         Math.ceil(
@@ -4100,40 +4155,22 @@ function renderizarTablaVacacionesEmpleados() {
             registrosPorPaginaVacaciones
         );
 
-
-    // Si el filtro reduce la cantidad de páginas
-    if (
-        totalPaginas > 0 &&
-        paginaActualVacaciones >
-        totalPaginas
-    ) {
-
-        paginaActualVacaciones =
-            totalPaginas;
-    }
-
-
-    if (
-        totalPaginas === 0
-    ) {
-
-        paginaActualVacaciones =
-            1;
-    }
-
+    paginaActualVacaciones =
+        Math.max(
+            1,
+            Math.min(
+                paginaActualVacaciones,
+                totalPaginas || 1
+            )
+        );
 
     const inicio =
-        (
-            paginaActualVacaciones - 1
-        )
-        *
+        (paginaActualVacaciones - 1) *
         registrosPorPaginaVacaciones;
-
 
     const fin =
         inicio +
         registrosPorPaginaVacaciones;
-
 
     const registrosPagina =
         vacacionesEmpleadosFiltrados.slice(
@@ -4141,70 +4178,188 @@ function renderizarTablaVacacionesEmpleados() {
             fin
         );
 
-
     // =====================================================
     // SIN RESULTADOS
     // =====================================================
 
-    if (
-        registrosPagina.length === 0
-    ) {
+    if (registrosPagina.length === 0) {
 
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="5"
-                    class="text-center text-muted py-3">
+        const tr =
+            document.createElement("tr");
 
-                    No se encontraron registros.
+        const td =
+            document.createElement("td");
 
-                </td>
-            </tr>
-        `;
+        td.colSpan =
+            puedeEditar ? 7 : 6;
 
+        td.className =
+            "text-center text-muted py-3";
+
+        td.textContent =
+            "No se encontraron registros.";
+
+        tr.appendChild(td);
+
+        tbody.appendChild(tr);
     }
 
     // =====================================================
     // RESULTADOS
     // =====================================================
 
-    else {
+    registrosPagina.forEach(x => {
 
-        registrosPagina.forEach(
-            x => {
+        const tr =
+            document.createElement("tr");
 
-                tbody.innerHTML += `
-                    <tr>
+        function agregarCelda(
+            valor,
+            clase = ""
+        ) {
 
-                        <td>
-                            ${x.empleado || ""}
-                        </td>
+            const td =
+                document.createElement("td");
 
-                        <td>
-                            ${x.email || ""}
-                        </td>
+            td.textContent =
+                valor ?? "";
 
-                        <td class="fw-bold text-primary">
-                            ${Number(
-                    x.saldoActual || 0
-                ).toFixed(2)}
-                        </td>
-
-                        <td>
-                            ${Number(
-                    x.saldoImportado || 0
-                ).toFixed(2)}
-                        </td>
-
-                        <td>
-                            ${x.fechaImportacion || "-"}
-                        </td>
-
-                    </tr>
-                `;
+            if (clase) {
+                td.className = clase;
             }
-        );
-    }
 
+            tr.appendChild(td);
+
+            return td;
+        }
+
+        // Empleado
+
+        agregarCelda(
+            x.empleado || ""
+        );
+
+        // Correo electrónico
+
+        agregarCelda(
+            x.email || ""
+        );
+
+        // Saldo disponible actual
+
+        agregarCelda(
+            Number(
+                x.saldoActual || 0
+            ).toFixed(2),
+            "fw-bold text-primary text-center"
+        );
+
+        // Saldo base importado
+
+        agregarCelda(
+            Number(
+                x.saldoImportado || 0
+            ).toFixed(2),
+            "text-center"
+        );
+
+        // Ajustes individuales
+
+        const ajustes =
+            Number(
+                x.ajustesIndividuales || 0
+            );
+
+        let claseAjuste =
+            "text-center";
+
+        if (ajustes > 0) {
+
+            claseAjuste +=
+                " text-success fw-bold";
+
+        } else if (ajustes < 0) {
+
+            claseAjuste +=
+                " text-danger fw-bold";
+
+        } else {
+
+            claseAjuste +=
+                " text-muted";
+        }
+
+        agregarCelda(
+            `${ajustes > 0 ? "+" : ""}${ajustes.toFixed(2)}`,
+            claseAjuste
+        );
+
+        // Fecha importación
+
+        agregarCelda(
+            x.fechaImportacion || "-"
+        );
+
+        // =================================================
+        // ACCIONES ADMINISTRATIVAS
+        // =================================================
+
+        if (puedeEditar) {
+
+            const tdAcciones =
+                document.createElement("td");
+
+            tdAcciones.className =
+                "text-center";
+
+            if (x.puedeEditar === true) {
+
+                const btnEditar =
+                    document.createElement("button");
+
+                btnEditar.type =
+                    "button";
+
+                btnEditar.className =
+                    "btn btn-sm btn-outline-primary";
+
+                btnEditar.title =
+                    "Editar saldo de vacaciones";
+
+                btnEditar.setAttribute(
+                    "aria-label",
+                    `Editar saldo de ${x.empleado || "colaborador"}`
+                );
+
+                btnEditar.innerHTML =
+                    '<i class="bi bi-pencil-square"></i>';
+
+                btnEditar.addEventListener(
+                    "click",
+                    function() {
+
+                        abrirEdicionSaldoVacaciones(
+                            x.empleadoId
+                        );
+                    }
+                );
+
+                tdAcciones.appendChild(
+                    btnEditar
+                );
+
+            } else {
+
+                tdAcciones.textContent = "-";
+            }
+
+            tr.appendChild(
+                tdAcciones
+            );
+        }
+
+        tbody.appendChild(tr);
+    });
 
     // =====================================================
     // PAGINADOR
@@ -4214,16 +4369,697 @@ function renderizarTablaVacacionesEmpleados() {
         totalPaginas
     );
 
-
-    // =====================================================
-    // INFORMACIÓN DE REGISTROS
-    // =====================================================
-
     actualizarInfoPaginacionVacacionesEmpleados(
         inicio,
         registrosPagina.length,
         totalRegistros
     );
+}
+
+// =========================================================
+// ABRIR EDICIÓN INDIVIDUAL
+// =========================================================
+
+function abrirEdicionSaldoVacaciones(
+    empleadoId
+) {
+
+    if (guardandoAjusteVacaciones) {
+        return;
+    }
+
+    const empleado =
+        vacacionesEmpleadosData.find(
+            x =>
+                Number(x.empleadoId) ===
+                Number(empleadoId)
+        );
+
+    if (!empleado ||
+        empleado.puedeEditar !== true) {
+
+        showError(
+            "Editar saldo",
+            "No tienes permisos para realizar este ajuste."
+        );
+
+        return;
+    }
+
+    const panel =
+        document.getElementById(
+            "panelEditarSaldoVacaciones"
+        );
+
+    if (!panel) {
+        return;
+    }
+
+    empleadoSaldoSeleccionado =
+    { ...empleado };
+
+    $("#hdnEditarSaldoEmpleadoId")
+        .val(empleado.empleadoId);
+
+    $("#txtEditarSaldoEmpleado")
+        .val(empleado.empleado || "");
+
+    $("#txtEditarSaldoEmail")
+        .val(empleado.email || "");
+
+    $("#txtEditarSaldoAnterior")
+        .val(
+            Number(
+                empleado.saldoActual || 0
+            ).toFixed(2)
+        );
+
+    $("#txtEditarNuevoSaldo")
+        .val(
+            Number(
+                empleado.saldoActual || 0
+            ).toFixed(2)
+        );
+
+    $("#txtMotivoAjusteVacaciones")
+        .val("");
+
+    ocultarErrorAjusteVacaciones();
+
+    actualizarContadorMotivoVacaciones();
+
+    calcularDiferenciaSaldoVacaciones();
+
+    panel.classList.remove("d-none");
+
+    panel.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest"
+    });
+
+    const nuevoSaldo =
+        document.getElementById(
+            "txtEditarNuevoSaldo"
+        );
+
+    nuevoSaldo.focus();
+
+    nuevoSaldo.select();
+}
+
+// =========================================================
+// CERRAR EDICIÓN INDIVIDUAL
+// =========================================================
+
+function cerrarEdicionSaldoVacaciones() {
+
+    if (guardandoAjusteVacaciones) {
+        return;
+    }
+
+    empleadoSaldoSeleccionado = null;
+
+    $("#panelEditarSaldoVacaciones")
+        .addClass("d-none");
+
+    $("#hdnEditarSaldoEmpleadoId")
+        .val("");
+
+    $("#txtEditarSaldoEmpleado")
+        .val("");
+
+    $("#txtEditarSaldoEmail")
+        .val("");
+
+    $("#txtEditarSaldoAnterior")
+        .val("");
+
+    $("#txtEditarNuevoSaldo")
+        .val("");
+
+    $("#txtDiferenciaSaldoVacaciones")
+        .val("")
+        .removeClass(
+            "text-success text-danger text-muted"
+        );
+
+    $("#txtMotivoAjusteVacaciones")
+        .val("");
+
+    actualizarContadorMotivoVacaciones();
+
+    ocultarErrorAjusteVacaciones();
+}
+
+// =========================================================
+// CALCULAR DIFERENCIA DE SALDO
+// =========================================================
+
+function calcularDiferenciaSaldoVacaciones() {
+
+    const valorNuevo =
+        $("#txtEditarNuevoSaldo").val();
+
+    const inputDiferencia =
+        $("#txtDiferenciaSaldoVacaciones");
+
+    inputDiferencia.removeClass(
+        "text-success text-danger text-muted"
+    );
+
+    if (
+        valorNuevo === "" ||
+        !empleadoSaldoSeleccionado
+    ) {
+
+        inputDiferencia.val("");
+
+        return;
+    }
+
+    const saldoAnterior =
+        Number(
+            empleadoSaldoSeleccionado.saldoActual || 0
+        );
+
+    const nuevoSaldo =
+        Number(valorNuevo);
+
+    if (
+        !Number.isFinite(nuevoSaldo) ||
+        nuevoSaldo < 0
+    ) {
+
+        inputDiferencia.val("");
+
+        return;
+    }
+
+    const diferencia =
+        Math.round(
+            (nuevoSaldo - saldoAnterior) * 100
+        ) / 100;
+
+    inputDiferencia.val(
+        `${diferencia > 0 ? "+" : ""}${diferencia.toFixed(2)}`
+    );
+
+    if (diferencia > 0) {
+
+        inputDiferencia.addClass(
+            "text-success"
+        );
+
+    } else if (diferencia < 0) {
+
+        inputDiferencia.addClass(
+            "text-danger"
+        );
+
+    } else {
+
+        inputDiferencia.addClass(
+            "text-muted"
+        );
+    }
+}
+
+// =========================================================
+// CONTADOR DE CARACTERES DEL MOTIVO
+// =========================================================
+
+function actualizarContadorMotivoVacaciones() {
+
+    const motivo =
+        $("#txtMotivoAjusteVacaciones")
+            .val() || "";
+
+    $("#lblContadorMotivoVacaciones")
+        .text(
+            `${motivo.length} / 500 caracteres`
+        );
+}
+
+// =========================================================
+// MENSAJES DE VALIDACIÓN
+// =========================================================
+
+function mostrarErrorAjusteVacaciones(
+    mensaje
+) {
+
+    $("#lblErrorAjusteVacaciones")
+        .text(mensaje)
+        .removeClass("d-none");
+}
+
+function ocultarErrorAjusteVacaciones() {
+
+    $("#lblErrorAjusteVacaciones")
+        .text("")
+        .addClass("d-none");
+}
+
+// =========================================================
+// GUARDAR AJUSTE INDIVIDUAL DE VACACIONES
+// =========================================================
+
+async function guardarAjusteSaldoVacaciones() {
+
+    if (
+        guardandoAjusteVacaciones ||
+        !empleadoSaldoSeleccionado
+    ) {
+
+        return;
+    }
+
+    ocultarErrorAjusteVacaciones();
+
+    // =====================================================
+    // RECUPERAR DATOS
+    // =====================================================
+
+    const empleadoId =
+        Number(
+            empleadoSaldoSeleccionado.empleadoId
+        );
+
+    const saldoAnterior =
+        Number(
+            empleadoSaldoSeleccionado.saldoActual
+        );
+
+    const valorNuevo =
+        $("#txtEditarNuevoSaldo").val();
+
+    const nuevoSaldo =
+        Number(valorNuevo);
+
+    const motivo =
+        (
+            $("#txtMotivoAjusteVacaciones")
+                .val() || ""
+        ).trim();
+
+    // =====================================================
+    // VALIDACIONES
+    // =====================================================
+
+    if (
+        !Number.isInteger(empleadoId) ||
+        empleadoId <= 0
+    ) {
+
+        mostrarErrorAjusteVacaciones(
+            "El colaborador seleccionado no es válido."
+        );
+
+        return;
+    }
+
+    if (
+        valorNuevo === "" ||
+        !Number.isFinite(nuevoSaldo) ||
+        nuevoSaldo < 0 ||
+        nuevoSaldo > 999999
+    ) {
+
+        mostrarErrorAjusteVacaciones(
+            "Debes ingresar un saldo válido mayor o igual a cero."
+        );
+
+        return;
+    }
+
+    if (
+        Math.abs(
+            nuevoSaldo * 100 -
+            Math.round(nuevoSaldo * 100)
+        ) > 0.000001
+    ) {
+
+        mostrarErrorAjusteVacaciones(
+            "El saldo únicamente puede tener hasta dos decimales."
+        );
+
+        return;
+    }
+
+    if (
+        nuevoSaldo === saldoAnterior
+    ) {
+
+        mostrarErrorAjusteVacaciones(
+            "El nuevo saldo es igual al saldo actual."
+        );
+
+        return;
+    }
+
+    if (
+        motivo.length < 5 ||
+        motivo.length > 500
+    ) {
+
+        mostrarErrorAjusteVacaciones(
+            "Debes indicar un motivo de entre 5 y 500 caracteres."
+        );
+
+        return;
+    }
+
+    // =====================================================
+    // TOKEN ANTIFALSIFICACIÓN
+    // =====================================================
+
+    const token =
+        $('input[name="__RequestVerificationToken"]')
+            .first()
+            .val();
+
+    if (!token) {
+
+        mostrarErrorAjusteVacaciones(
+            "No fue posible validar la sesión. Recarga la página."
+        );
+
+        return;
+    }
+
+    // =====================================================
+    // CONFIRMACIÓN
+    // =====================================================
+
+    if (confirmandoAjusteVacaciones) return;
+    confirmandoAjusteVacaciones = true;
+    let confirmado = false;
+    try {
+        confirmado = await confirmarAjusteVacacionesModal(
+            empleadoSaldoSeleccionado.empleado, saldoAnterior, nuevoSaldo);
+    } catch (error) {
+        mostrarErrorAjusteVacaciones("No fue posible abrir la confirmación.");
+        return;
+    } finally {
+        confirmandoAjusteVacaciones = false;
+    }
+    if (!confirmado) return;
+
+    // =====================================================
+    // BLOQUEAR DOBLE ENVÍO
+    // =====================================================
+
+    const btnGuardar =
+        $("#btnGuardarAjusteVacaciones");
+
+    const htmlOriginal =
+        btnGuardar.html();
+
+    guardandoAjusteVacaciones = true;
+
+    btnGuardar
+        .prop("disabled", true)
+        .html(
+            '<span class="spinner-border spinner-border-sm me-2"></span>' +
+            'Guardando...'
+        );
+
+    $("#txtEditarNuevoSaldo")
+        .prop("disabled", true);
+
+    $("#txtMotivoAjusteVacaciones")
+        .prop("disabled", true);
+
+    // =====================================================
+    // ENVIAR PETICIÓN AL BACKEND
+    // =====================================================
+
+    let ajusteGuardado = false;
+
+            let conflictoSaldo = false;
+
+            let mensajeResultado = "";
+
+            let resultadoAjuste = null;
+
+    try {
+
+        const response =
+            await fetch(
+                "/ERP/Vacaciones?handler=AjustarSaldoVacaciones",
+                {
+                    method: "POST",
+
+                    credentials: "same-origin",
+
+                    headers: {
+
+                        "Content-Type":
+                            "application/json",
+
+                        "RequestVerificationToken":
+                            token
+                    },
+
+                    body: JSON.stringify({
+
+                        empleadoId:
+                            empleadoId,
+
+                        saldoAnteriorEsperado:
+                            saldoAnterior,
+
+                        nuevoSaldo:
+                            nuevoSaldo,
+
+                        motivo:
+                            motivo
+                    })
+                }
+            );
+
+        let data = null;
+
+        try {
+
+            data = await response.json();
+
+        } catch {
+
+            throw new Error(
+                "No fue posible interpretar la respuesta del servidor. " +
+                "Consulta el saldo antes de volver a guardar."
+            );
+        }
+
+        // ================================================
+        // CONFLICTOS DE CONCURRENCIA
+        // ================================================
+
+        if (response.status === 409) {
+
+            conflictoSaldo = true;
+
+            mensajeResultado =
+                data?.mensaje ||
+                "El saldo cambió recientemente.";
+
+        } else if (
+            !response.ok ||
+            data?.tieneError !== false
+        ) {
+
+            throw new Error(
+                data?.mensaje ||
+                "No fue posible actualizar el saldo."
+            );
+
+        } else {
+
+            ajusteGuardado = true;
+
+            resultadoAjuste = data;
+
+            mensajeResultado =
+                data.mensaje ||
+                "El saldo de vacaciones se actualizó correctamente.";
+        }
+
+    } catch (error) {
+
+        console.error(
+            "Error al guardar ajuste de vacaciones:",
+            error
+        );
+
+        mostrarErrorAjusteVacaciones(
+            error.message ||
+            "Ocurrió un error al guardar el ajuste. " +
+            "Verifica el saldo antes de intentarlo nuevamente."
+        );
+
+    } finally {
+
+        guardandoAjusteVacaciones = false;
+
+        btnGuardar
+            .prop("disabled", false)
+            .html(htmlOriginal);
+
+        $("#txtEditarNuevoSaldo")
+            .prop("disabled", false);
+
+        $("#txtMotivoAjusteVacaciones")
+            .prop("disabled", false);
+    }
+
+    // =====================================================
+    // ACTUALIZAR INFORMACIÓN DESPUÉS DEL GUARDADO
+    // =====================================================
+
+            // =====================================================
+            // ACTUALIZACIÓN INMEDIATA DESPUÉS DEL GUARDADO
+            // =====================================================
+
+            if (ajusteGuardado) {
+
+                const idEmpleado =
+                    Number(resultadoAjuste.empleadoId);
+
+                const saldoActualizado =
+                    Number(resultadoAjuste.nuevoSaldo);
+
+                const diasAjustados =
+                    Number(resultadoAjuste.diasAjuste);
+
+                // =================================================
+                // ACTUALIZAR ÚNICAMENTE AL COLABORADOR MODIFICADO
+                // =================================================
+
+                vacacionesEmpleadosData =
+                    vacacionesEmpleadosData.map(x => {
+
+                        if (
+                            Number(x.empleadoId) !== idEmpleado
+                        ) {
+                            return x;
+                        }
+
+                        return {
+                            ...x,
+
+                            saldoActual:
+                                saldoActualizado,
+
+                            ajustesIndividuales:
+                                Math.round(
+                                    (
+                                        Number(x.ajustesIndividuales || 0) +
+                                        diasAjustados
+                                    ) * 100
+                                ) / 100
+                        };
+                    });
+
+                // =================================================
+                // CONSERVAR LOS REGISTROS FILTRADOS
+                // =================================================
+
+                vacacionesEmpleadosFiltrados =
+                    vacacionesEmpleadosFiltrados.map(x => {
+
+                        if (
+                            Number(x.empleadoId) !== idEmpleado
+                        ) {
+                            return x;
+                        }
+
+                        return vacacionesEmpleadosData.find(
+                            e =>
+                                Number(e.empleadoId) === idEmpleado
+                        ) || x;
+                    });
+
+                // =================================================
+                // CERRAR FORMULARIO Y ACTUALIZAR TABLA
+                // =================================================
+
+                cerrarEdicionSaldoVacaciones();
+
+                renderizarTablaVacacionesEmpleados();
+
+                // =================================================
+                // MOSTRAR CONFIRMACIÓN INMEDIATAMENTE
+                // =================================================
+
+                showSuccess(
+                    "Vacaciones",
+                    mensajeResultado
+                );
+
+                // =================================================
+                // ACTUALIZIZAR INFORMACIÓN COMPLEMENTARIA
+                // SIN BLOQUEAR EL MENSAJE DE CONFIRMACIÓN
+                // =================================================
+
+                setTimeout(() => {
+
+                    obtenerDiasDisponibles();
+
+                    cargarResumenVacaciones();
+
+                    cargarVacacionesAcumuladas();
+
+                    cargarVacacionesTomadas();
+
+                    cargarAvisoVacacionesPorVencer();
+
+                    window.dispatchEvent(
+                        new Event(
+                            "intranet:saldo-vacaciones-actualizado"
+                        )
+                    );
+
+                    if (
+                        tableVacacionesEquipo &&
+                        tableVacacionesEquipo.length
+                    ) {
+
+                        tableVacacionesEquipo.bootstrapTable(
+                            "refresh"
+                        );
+                    }
+
+                }, 0);
+
+                return;
+            }
+
+    // =====================================================
+    // RECARGAR INFORMACIÓN SI EXISTE UN CONFLICTO
+    // =====================================================
+
+    if (conflictoSaldo) {
+
+        cerrarEdicionSaldoVacaciones();
+
+        try {
+
+            await cargarSaldosVacacionesEmpleados(
+                true
+            );
+
+        } catch (error) {
+
+            console.error(error);
+        }
+
+        showError(
+            "Saldo actualizado",
+            mensajeResultado +
+            " Selecciona nuevamente al colaborador."
+        );
+    }
 }
 
 
@@ -4600,7 +5436,7 @@ function pintarResultadoImportacionVacaciones(resp) {
 document.addEventListener(
     "erpsei:draft-restored",
 
-    function (event) {
+    function(event) {
 
         if (
             event.detail?.form?.id !==
@@ -4626,3 +5462,30 @@ document.addEventListener(
         );
     }
 );
+
+// Confirmación centrada: diálogo nativo en la capa superior, sin otro backdrop Bootstrap.
+function confirmarAjusteVacacionesModal(nombre, anterior, nuevo) {
+    const dialogo = document.getElementById("dlgConfirmarAjusteVacaciones");
+    if (!dialogo || typeof dialogo.showModal !== "function") {
+        return Promise.reject(new Error("Diálogo de confirmación no disponible"));
+    }
+    document.getElementById("lblConfirmarAjusteEmpleado").textContent = nombre || "-";
+    document.getElementById("lblConfirmarAjusteAnterior").textContent = `${anterior.toFixed(2)} días`;
+    document.getElementById("lblConfirmarAjusteNuevo").textContent = `${nuevo.toFixed(2)} días`;
+    return new Promise((resolve, reject) => {
+        const aceptar = document.getElementById("btnAceptarConfirmarAjuste");
+        const cancelar = document.getElementById("btnCancelarConfirmarAjuste");
+        const cerrar = document.getElementById("btnCerrarConfirmarAjuste");
+        let confirmado = false;
+        const controlador = new AbortController();
+        const opciones = { signal: controlador.signal };
+        aceptar.addEventListener("click", () => { confirmado = true; dialogo.close(); }, opciones);
+        cancelar.addEventListener("click", () => dialogo.close(), opciones);
+        cerrar.addEventListener("click", () => dialogo.close(), opciones);
+        dialogo.addEventListener("close", () => {
+            controlador.abort();
+            resolve(confirmado);
+        }, { ...opciones, once: true });
+        try { dialogo.showModal(); } catch (error) { controlador.abort(); reject(error); }
+    });
+}

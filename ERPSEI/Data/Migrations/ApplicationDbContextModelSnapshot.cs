@@ -3116,63 +3116,63 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 1,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3512),
+                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2267),
                             Nombre = "Manuales"
                         },
                         new
                         {
                             Id = 2,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3528),
+                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2283),
                             Nombre = "Procedimientos"
                         },
                         new
                         {
                             Id = 3,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3529),
+                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2284),
                             Nombre = "Políticas"
                         },
                         new
                         {
                             Id = 4,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3530),
+                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2285),
                             Nombre = "Reglamentos"
                         },
                         new
                         {
                             Id = 5,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3531),
+                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2286),
                             Nombre = "Formatos"
                         },
                         new
                         {
                             Id = 6,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3532),
+                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2286),
                             Nombre = "Diagramas"
                         },
                         new
                         {
                             Id = 7,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3533),
+                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2287),
                             Nombre = "Referencias Normativas"
                         },
                         new
                         {
                             Id = 9,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3534),
+                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2288),
                             Nombre = "Manuales de Capacitación"
                         },
                         new
                         {
                             Id = 10,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 2, 17, 58, 27, 309, DateTimeKind.Local).AddTicks(3534),
+                            FechaCreacion = new DateTime(2026, 12, 3, 10, 40, 56, 355, DateTimeKind.Local).AddTicks(2289),
                             Nombre = "Otros"
                         });
                 });
@@ -11931,6 +11931,64 @@ namespace ERPSEI.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERPSEI.Data.Entities.Vacaciones.AjusteSaldoVacaciones", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("DiasAjuste")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("EmpleadoId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("SaldoAnterior")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("SaldoNuevo")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("UsuarioEjecutor")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("UsuarioId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpleadoId", "FechaCreacion")
+                        .HasDatabaseName("IX_AjustesSaldosVacaciones_Empleado_Fecha");
+
+                    b.ToTable("AjustesSaldosVacaciones", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AjustesSaldosVacaciones_Consistencia", "[DiasAjuste] = [SaldoNuevo] - [SaldoAnterior]");
+
+                            t.HasCheckConstraint("CK_AjustesSaldosVacaciones_DiasAjuste", "[DiasAjuste] <> 0");
+
+                            t.HasCheckConstraint("CK_AjustesSaldosVacaciones_SaldoNuevo", "[SaldoNuevo] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("ERPSEI.Data.Entities.Vacaciones.ConfiguracionVacacion", b =>
                 {
                     b.Property<int>("Id")
@@ -14662,6 +14720,17 @@ namespace ERPSEI.Data.Migrations
                     b.Navigation("Modulo");
 
                     b.Navigation("Rol");
+                });
+
+            modelBuilder.Entity("ERPSEI.Data.Entities.Vacaciones.AjusteSaldoVacaciones", b =>
+                {
+                    b.HasOne("ERPSEI.Data.Entities.Empleados.Empleado", "Empleado")
+                        .WithMany()
+                        .HasForeignKey("EmpleadoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Empleado");
                 });
 
             modelBuilder.Entity("ERPSEI.Data.Entities.Vacaciones.HistorialVacaciones", b =>
