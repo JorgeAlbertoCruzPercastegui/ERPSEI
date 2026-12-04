@@ -149,6 +149,7 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
         public string Estado { get; set; } = "SinEvaluar";
         public string Mensaje { get; set; } = "";
 
+        public bool PermiteEvaluacionLaboral { get; init; }
         public int? HorarioId { get; init; }
         public string? HorarioDescripcion { get; init; }
 
@@ -249,8 +250,10 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
                 fecha,
                 ct);
 
+        var habilitado = await _db.Empleados.AsNoTracking().AnyAsync(e => e.Id == empleadoId && e.Deshabilitado == 0 && e.CalcularAsistencia == true, ct);
         var resultado = new ResultadoUnificado
         {
+            PermiteEvaluacionLaboral = habilitado && horario.Configurado && horario.DiaLaborable,
             EmpleadoId = empleadoId,
             FechaLocal = fecha,
 
@@ -262,22 +265,10 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
             SalidaProgramada = horario.Salida
         };
 
-        // No se ejecuta una evaluación laboral ordinaria
-        // si no existe horario aplicable o no es laborable.
-
-        if (!horario.Configurado || !horario.DiaLaborable)
-        {
-            resultado.Estado = horario.Configurado
-                ? "NoLaborable"
-                : "SinConfiguracion";
-
-            resultado.Mensaje = horario.Mensaje;
-
-            resultado.RequiereRevision =
-                !horario.Configurado;
-
-            return resultado;
-        }
+        // La lectura y conciliación de movimientos no dependen de la configuración laboral.
+        bool evaluable = resultado.PermiteEvaluacionLaboral;
+        string estadoSinEvaluacion = habilitado && horario.Configurado && !horario.DiaLaborable ? "NoLaborable" : "SinConfiguracion";
+        string mensajeSinEvaluacion = !habilitado ? "Empleado no habilitado para cálculo de asistencia." : horario.Mensaje;
 
         // =====================================================
         // 3. OBTENER MOVIMIENTOS NORMALIZADOS
@@ -425,6 +416,7 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
 
         if (resultado.TotalMovimientos == 0)
         {
+            if (!evaluable) { resultado.Estado = estadoSinEvaluacion; resultado.Mensaje = mensajeSinEvaluacion; resultado.RequiereRevision = true; return resultado; }
             resultado.Estado = "SinMovimientos";
 
             resultado.Mensaje =
@@ -436,7 +428,7 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
             // El resultado TH indicará SinMovimientos,
             // sin declarar automáticamente una falta.
 
-            return CompletarEvaluacionTH(resultado);
+            return await CompletarEvaluacionTHAsync(resultado, ct);
         }
 
         // =====================================================
@@ -512,8 +504,9 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
             // un conflicto y no autoriza cerrar
             // automáticamente la jornada.
 
-            return CompletarEvaluacionTH(
-                resultado,
+            if (!evaluable) return resultado;
+            return await CompletarEvaluacionTHAsync(
+                resultado, ct,
                 conflictosSinResolver: true);
         }
 
@@ -539,6 +532,14 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
             resultado.RegresoComidaReal.HasValue &&
             resultado.SalidaReal.HasValue;
 
+        if (!evaluable)
+        {
+            resultado.Estado = estadoSinEvaluacion;
+            resultado.Mensaje = mensajeSinEvaluacion;
+            resultado.RequiereRevision = true;
+            return resultado;
+        }
+
         // =====================================================
         // 10. VALIDAR JORNADA INCOMPLETA
         // =====================================================
@@ -563,7 +564,7 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
             // evaluar la puntualidad si existe
             // una entrada confirmada.
 
-            return CompletarEvaluacionTH(resultado);
+            return await CompletarEvaluacionTHAsync(resultado, ct);
         }
 
         // =====================================================
@@ -596,7 +597,7 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
                 // SecuenciaInconsistente, manteniendo
                 // el estado técnico anterior.
 
-                return CompletarEvaluacionTH(resultado);
+                return await CompletarEvaluacionTHAsync(resultado, ct);
             }
         }
 
@@ -632,7 +633,7 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
         // No modifica los movimientos ni el estado
         // técnico que esperan los módulos existentes.
 
-        return CompletarEvaluacionTH(resultado);
+        return await CompletarEvaluacionTHAsync(resultado, ct);
     }
 
     // =========================================================
@@ -669,14 +670,8 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
             ConflictosSinResolver =
                 conflictosSinResolver,
 
-            // El contexto de ausencias, vacaciones
-            // y Home Office no se ha integrado aún
-            // en este evaluador.
-            //
-            // No declarar que está revisado ni
-            // generar conclusiones sobre esos datos.
-
-
+            // El contexto se obtiene antes de evaluar las reglas preliminares.
+            PermisoComidaPorRevisar = resultado.ContextoTH?.TieneSolicitudesAusencia != false,
             ContextoTHRequiereRevision =
             resultado.ContextoTH?.RequiereRevisionTH == true ||
             resultado.ContextoTH?.TieneSolicitudesAusencia == true ||

@@ -29,6 +29,7 @@ public sealed class RelojVinculacionesBioTimeAdminService
         public string Horario { get; init; } = "";
         public bool CalcularAsistencia { get; init; }
 
+        public bool CandidatoMasivo { get; init; }
         public string Estado { get; init; } = "";
         public DateTime FechaInicio { get; init; }
         public DateTime? FechaFin { get; init; }
@@ -70,7 +71,14 @@ public sealed class RelojVinculacionesBioTimeAdminService
                 r.FechaInicio,
                 r.FechaFin,
                 r.ValidadoPorUserId,
-                r.FechaValidacionUtc
+                r.FechaValidacionUtc,
+                CAST(CASE WHEN r.Estado = 'Pendiente' AND r.FechaFin IS NULL
+                    AND e.Deshabilitado = 0 AND b.EmpCode IS NOT NULL
+                    AND LTRIM(RTRIM(CONCAT(e.Nombre,' ',e.ApellidoPaterno,' ',e.ApellidoMaterno))) COLLATE Latin1_General_100_CI_AI = LTRIM(RTRIM(CONCAT(b.Nombre,' ',b.Apellidos))) COLLATE Latin1_General_100_CI_AI
+                    AND (SELECT COUNT(*) FROM dbo.Empleados x WHERE x.Deshabilitado=0 AND LTRIM(RTRIM(CONCAT(x.Nombre,' ',x.ApellidoPaterno,' ',x.ApellidoMaterno))) COLLATE Latin1_General_100_CI_AI = LTRIM(RTRIM(CONCAT(e.Nombre,' ',e.ApellidoPaterno,' ',e.ApellidoMaterno))) COLLATE Latin1_General_100_CI_AI)=1
+                    AND (SELECT COUNT(*) FROM dbo.BioTimeEmpleados x WHERE LTRIM(RTRIM(CONCAT(x.Nombre,' ',x.Apellidos))) COLLATE Latin1_General_100_CI_AI = LTRIM(RTRIM(CONCAT(b.Nombre,' ',b.Apellidos))) COLLATE Latin1_General_100_CI_AI)=1
+                    AND NOT EXISTS (SELECT 1 FROM dbo.RC_EmpleadosBioTime x WHERE x.Id<>r.Id AND (x.EmpleadoId=r.EmpleadoId OR x.EmpCode=r.EmpCode))
+                    THEN 1 ELSE 0 END AS bit) AS CandidatoMasivo
             FROM dbo.RC_EmpleadosBioTime r
             INNER JOIN dbo.Empleados e
                 ON e.Id = r.EmpleadoId
@@ -135,7 +143,8 @@ public sealed class RelojVinculacionesBioTimeAdminService
                         ? null : reader.GetString(12),
 
                     FechaValidacionUtc = reader.IsDBNull(13)
-                        ? null : reader.GetDateTime(13)
+                        ? null : reader.GetDateTime(13),
+                    CandidatoMasivo = reader.GetBoolean(14)
                 });
             }
         }

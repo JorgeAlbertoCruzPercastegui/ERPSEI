@@ -579,6 +579,19 @@
                 );
             }
 
+            // El servidor confirmó el movimiento. Avisar a la pantalla de
+            // analítica abierta en otra pestaña del mismo navegador.
+            // No se transmiten datos del colaborador ni de la evidencia.
+            if (typeof BroadcastChannel === "function") {
+                try {
+                    const canal = new BroadcastChannel("intranet-asistencia");
+                    canal.postMessage("checadas-actualizadas");
+                    canal.close();
+                } catch (errorCanal) {
+                    console.debug("Canal local no disponible.", errorCanal);
+                }
+            }
+
             limpiarFoto();
 
             await cargarEstado();

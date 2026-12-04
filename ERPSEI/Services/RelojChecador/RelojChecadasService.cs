@@ -236,11 +236,15 @@ public sealed class RelojChecadasService
             }
 
             // Consultar la jornada abierta y los movimientos.
-            var jornada = await _db.RC_Jornadas
-                .Where(x =>
-                    x.UserId == solicitud.UserId &&
-                    x.Estado == "Abierta")
-                .FirstOrDefaultAsync(ct);
+            var abiertas = await _db.RC_Jornadas
+                .Where(x => x.UserId == solicitud.UserId && x.Estado == "Abierta")
+                .Take(2).ToListAsync(ct);
+            if (abiertas.Count > 1) return Error("JORNADAS_ABIERTAS_MULTIPLES", "Existen varias jornadas abiertas. Solicita su regularización a Talento Humano.");
+            var jornada = abiertas.SingleOrDefault();
+
+            // No registrar movimientos actuales sobre una jornada de otra fecha.
+            if (jornada != null && TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(jornada.InicioUtc, DateTimeKind.Utc), zona).Date != fechaLocal)
+                return Error("JORNADA_ANTERIOR_ABIERTA", "Existe una jornada de un día anterior sin cerrar. Solicita su regularización a Talento Humano antes de registrar otra checada.");
 
             var anteriores = jornada == null
                 ? new List<RC_Checada>()

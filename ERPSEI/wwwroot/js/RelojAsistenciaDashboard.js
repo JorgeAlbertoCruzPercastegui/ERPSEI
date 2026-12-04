@@ -151,10 +151,13 @@
     function estadoBadge(valor) {
         const textos = {
             JornadaIncompleta: "Incompleta",
+            PropuestaPreliminar: "Propuesta preliminar",
             CompletaParaRevision: "Completa preliminar",
             ConflictoMovimientos: "Conflicto",
             SecuenciaInvalida: "Secuencia inválida",
-            SinConfiguracion: "Sin horario",
+            SinConfiguracion: "Sin evaluar",
+            SinVinculacion: "Sin vinculación",
+            PorRevisar: "Por revisar",
             NoLaborable: "No laborable",
             SinMovimientos: "Sin movimientos"
         };
@@ -260,17 +263,17 @@
                 <td>
                     <strong>${escapar(r.colaborador)}</strong>
                     <div class="small text-muted">
-                        ID ${escapar(r.empleadoId)}
+                        ${r.empleadoId == null ? "BioTime " + escapar(r.codigoBioTime) : "ID " + escapar(r.empleadoId)}
                     </div>
                 </td>
                 <td>${escapar(r.horario)}</td>
-                <td>${estadoBadge(r.estado)}</td>
+                <td>${estadoBadge(r.estado)}${r.horasPropuestas && r.estado !== "PropuestaPreliminar" ? '<div class="small text-muted mt-1">Horas propuestas</div>' : ""}</td>
                 <td>${integridadBadge(r.integridadChecadas)}</td>
                 <td>${cumplimientoBadge(r.cumplimientoHorario)}</td>
-                <td>${escapar(horaTexto(r.entrada))}</td>
+                <td class="${r.entradaPuntual === true ? 'bio-cumple' : r.entradaPuntual === false ? 'bio-retardo' : ''}">${escapar(horaTexto(r.entrada))}</td>
                 <td>${escapar(horaTexto(r.salidaComer))}</td>
-                <td>${escapar(horaTexto(r.regresoComer))}</td>
-                <td>${escapar(horaTexto(r.salida))}</td>
+                <td class="${r.regresoComidaPuntual === true ? 'bio-cumple' : r.regresoComidaPuntual === false ? 'bio-retardo' : ''}">${escapar(horaTexto(r.regresoComer))}</td>
+                <td class="${r.salidaEnHorario === true ? 'bio-cumple' : r.salidaEnHorario === false ? 'bio-retardo' : ''}">${escapar(horaTexto(r.salida))}</td>
                 <td>${escapar(r.movimientosBioTime)}</td>
                 <td>${escapar(r.movimientosIntranet)}</td>
                 <td>${escapar(r.pendientes)}</td>
@@ -296,7 +299,23 @@
         `).join("");
     }
 
+    function mostrarCatalogo(c) {
+        const ancla = $("rcAdTotal");
+        let panel = $("rcAdCatalogoIntegral");
+        if (!panel) {
+            const contenedor = ancla.closest(".row") || ancla.parentElement;
+            if (!contenedor) return;
+            panel = document.createElement("div");
+            panel.id = "rcAdCatalogoIntegral";
+            panel.className = "alert alert-info small mb-3";
+            contenedor.before(panel);
+        }
+        panel.hidden = !c;
+        if (!c) { panel.textContent = ""; return; }
+        panel.textContent = `Catálogo global al cierre del periodo: BioTime ${c.bioTime} | INTRANET activos ${c.intranetActivos} | BioTime homologados ${c.homologados} | Sin homologar ${c.sinHomologar} | Identidades operativas ${c.identidades} | BioTime sin historial local ${c.bioTimeSinHistorial}. El catálogo no equivale al personal obligado a checar.`;
+    }
     function actualizarIndicadores(r) {
+        mostrarCatalogo(r.catalogo);
         $("rcAdTotal").textContent = r.totalJornadas ?? 0;
         $("rcAdCompletas").textContent =
             r.jornadasCompletasPagina ?? 0;
@@ -328,6 +347,7 @@
         estado.filtros = null;
 
         $("rcAdConsultar").disabled = false;
+        mostrarCatalogo(null);
         $("rcAdTotal").textContent = "0";
         $("rcAdCompletas").textContent = "0";
         $("rcAdRevision").textContent = "0";
@@ -444,7 +464,7 @@
         $("rcAdModalContenido").innerHTML = `
             <h6 class="mb-3">Evaluación técnica</h6>
             <div class="row g-3 mb-4">
-                ${campo("Empleado", r.empleadoId)}
+                ${campo("Empleado / código", r.empleadoId ?? r.codigoBioTime)}
                 ${campo("Fecha", fechaTexto(r.fecha))}
                 ${campo("Horario", r.horario)}
                 ${campo("Estado técnico", r.estado)}
@@ -454,7 +474,7 @@
                 r.cumplimientoHorario)}
             </div>
 
-            <h6 class="mb-3">Movimientos confirmados</h6>
+            <h6 class="mb-3">Movimientos registrados o propuestos</h6>
             <div class="row g-3 mb-4">
                 ${campo("Entrada", r.entrada)}
                 ${campo("Salida a comer", r.salidaComer)}
@@ -464,6 +484,7 @@
                 ${campo("INTRANET", r.movimientosIntranet)}
                 ${campo("Confirmados", r.confirmados)}
                 ${campo("Pendientes", r.pendientes)}
+                ${campo("Todas las marcas originales", r.marcasOriginales)}
             </div>
 
             <h6 class="mb-3">Indicadores preliminares TH</h6>

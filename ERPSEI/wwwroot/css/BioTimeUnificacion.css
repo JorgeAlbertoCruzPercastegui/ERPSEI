@@ -1,0 +1,292 @@
+﻿/* INTRANET - agrupación de herramientas de asistencia */
+.biotime-analytics #bioFiltrosGlobales[hidden] {
+    display: none !important;
+}
+
+.biotime-analytics .bio-group {
+    border: 1px solid var(--bio-border,#e7e5ef);
+    border-radius: 14px;
+    background: var(--bio-surface,#fff);
+}
+
+    .biotime-analytics .bio-group > summary {
+        cursor: pointer;
+        font-weight: 650;
+        color: var(--bio-primary,#21166b);
+        padding: 1rem 1.2rem;
+    }
+
+        .biotime-analytics .bio-group > summary:focus-visible {
+            outline: 2px solid var(--bio-primary,#21166b);
+            outline-offset: 2px;
+        }
+
+    .biotime-analytics .bio-group[open] > summary {
+        border-bottom: 1px solid var(--bio-border,#e7e5ef);
+    }
+
+.biotime-analytics .bio-group-content {
+    padding: 1rem;
+    min-width: 0;
+}
+
+    .biotime-analytics .bio-group-content > .card:last-child {
+        margin-bottom: 0 !important;
+    }
+
+#bioGrupoHistorico > .card, #bioGrupoHistorico > .alert {
+    margin-left: 1rem;
+    margin-right: 1rem;
+}
+
+@media(max-width:767.98px) {
+    .biotime-analytics .bio-group-content {
+        padding: .5rem;
+    }
+
+    .biotime-analytics .bio-group > summary {
+        padding: .85rem;
+    }
+}
+
+/* Mantener contratos DOM de scripts anteriores sin mostrar paneles redundantes. */
+.biotime-analytics details[hidden], .biotime-analytics button[hidden] {
+    display: none !important;
+}
+
+#bioTabla .bio-cumple {
+    background: #e6f5ec;
+    color: #167347;
+    font-weight: 600;
+}
+
+#bioTabla .bio-retardo {
+    background: #fce8e8;
+    color: #b42318;
+    font-weight: 600;
+}
+
+#bioTabla .bio-revision {
+    background: #fff3d6;
+    color: #986500;
+}
+
+#bioTabla .bio-registrada {
+    color: #62626d;
+}
+
+/* =========================================================
+   MODAL DE VALIDACIÓN MASIVA BIOTIME - INTRANET
+   ========================================================= */
+
+#vbModalMasivo .modal-dialog {
+    width: calc(100% - 2rem);
+    max-width: 1100px !important;
+    height: calc(100vh - 2rem);
+    height: calc(100dvh - 2rem);
+    margin: 1rem auto;
+}
+
+#vbModalMasivo .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 14px;
+    box-shadow: 0 15px 45px rgba(0, 0, 0, .20);
+}
+
+#vbModalMasivo #vbFormMasivo {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* ENCABEZADO FIJO */
+
+#vbModalMasivo .modal-header {
+    flex: 0 0 auto;
+    padding: 1.25rem 1.5rem;
+    background: #fff;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+#vbModalMasivo .modal-title {
+    color: #21166b;
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+/* CUERPO DEL MODAL */
+
+#vbModalMasivo .modal-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden !important;
+    padding: 1.25rem 1.5rem;
+}
+
+    #vbModalMasivo .modal-body > .alert {
+        flex: 0 0 auto;
+        border-radius: 10px;
+    }
+
+/* TABLA CON SCROLL VERTICAL */
+
+#vbModalMasivo .vb-masivo-tabla {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+    overscroll-behavior: contain;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    scrollbar-width: thin;
+    scrollbar-color: #a49bbd #f1f0f5;
+}
+
+#vbModalMasivo .table {
+    width: 100%;
+    min-width: 650px;
+    margin-bottom: 0;
+    font-size: .85rem;
+}
+
+    /* ENCABEZADO FIJO DE LA TABLA */
+
+    #vbModalMasivo .table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background-color: #21166b !important;
+        color: #fff !important;
+        font-weight: 600;
+        padding: .9rem;
+        white-space: nowrap;
+        border: 0;
+    }
+
+    #vbModalMasivo .table tbody td {
+        padding: .8rem .9rem;
+        vertical-align: middle;
+        border-bottom: 1px solid #e9ecef;
+    }
+
+    #vbModalMasivo .table tbody tr:nth-child(even) > td {
+        background-color: #f8f7fc;
+    }
+
+    #vbModalMasivo .table tbody tr:hover > td {
+        background-color: #eeebf8;
+    }
+
+/* PIE FIJO DEL MODAL */
+
+#vbModalMasivo .modal-footer {
+    flex: 0 0 auto;
+    padding: 1rem 1.5rem;
+    background-color: #fff;
+    border-top: 1px solid #e5e7eb;
+    box-shadow: 0 -4px 15px rgba(0, 0, 0, .04);
+}
+
+/* CONFIRMACIÓN */
+
+#vbModalMasivo .form-check {
+    margin: 0;
+    padding: 1rem 1rem 1rem 2.75rem;
+    background-color: #f5f3fc;
+    border: 1px solid #ded9ef;
+    border-radius: 10px;
+}
+
+#vbModalMasivo .form-check-label {
+    color: #21166b;
+    font-size: .875rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#vbModalMasivo .form-check-input {
+    cursor: pointer;
+}
+
+    #vbModalMasivo .form-check-input:checked {
+        background-color: #21166b;
+        border-color: #21166b;
+    }
+
+/* BOTONES */
+
+#vbModalMasivo .modal-footer .btn {
+    min-height: 42px;
+    padding: .6rem 1.25rem;
+    border-radius: 8px;
+    font-weight: 600;
+}
+
+/* DISEÑO DEL SCROLL */
+
+#vbModalMasivo .vb-masivo-tabla::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+}
+
+#vbModalMasivo .vb-masivo-tabla::-webkit-scrollbar-track {
+    background: #f1f0f5;
+    border-radius: 10px;
+}
+
+#vbModalMasivo .vb-masivo-tabla::-webkit-scrollbar-thumb {
+    background: #a49bbd;
+    border-radius: 10px;
+}
+
+    #vbModalMasivo .vb-masivo-tabla::-webkit-scrollbar-thumb:hover {
+        background: #21166b;
+    }
+
+/* RESPONSIVE */
+
+@media (max-width: 768px) {
+
+    #vbModalMasivo .modal-dialog {
+        width: calc(100% - 1rem);
+        height: calc(100vh - 1rem);
+        height: calc(100dvh - 1rem);
+        margin: .5rem auto;
+    }
+
+    #vbModalMasivo .modal-header,
+    #vbModalMasivo .modal-body,
+    #vbModalMasivo .modal-footer {
+        padding: .85rem;
+    }
+
+    #vbModalMasivo .modal-title {
+        font-size: 1rem;
+    }
+
+    #vbModalMasivo .modal-footer .btn {
+        flex: 1 1 auto;
+        font-size: .8rem;
+    }
+}
+
+/* =========================================================
+   OCULTAR REPORTES BIOMÉTRICOS ANTERIORES
+   ========================================================= */
+
+#bioPaneReportes #bioGrupoHistorico,
+#bioPaneReportes #bioResumenSeccion,
+#bioPaneReportes #bioDeptSeccion {
+    display: none !important;
+}

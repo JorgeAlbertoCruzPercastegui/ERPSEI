@@ -11,7 +11,7 @@
     let sincronizando = false;
     let trabajoActivo = null;
     let pestanaActual = 'dashboard';
-    const pestañas = ['dashboard', 'puntualidad', 'jornadas', 'incidencias', 'reportes', 'sincronizacion', 'administracion'];
+    const pestañas = ['dashboard', 'incidencias', 'reportes', 'administracion'];
     const tablasExtra = {
         puntualidad: { handler: 'Puntualidad', prefix: 'bioPuntualidad', cols: 6, page: 1, controller: null },
         jornadas: { handler: 'Jornadas', prefix: 'bioJornadas', cols: 7, page: 1, controller: null },
@@ -26,6 +26,7 @@
     };
     const params = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== '' && v !== null && v !== undefined));
     const filtros = () => ({ fechaInicio: $('bioInicio').value, fechaFin: $('bioFin').value, empleado: $('bioEmpleado').value, departamento: $('bioDept').value });
+    const filtrosUnificados = () => ({ ...filtros(), origen: $('bioOrigen').value });
     const fechasValidas = () => {
         const { fechaInicio, fechaFin } = filtros();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaInicio) || !/^\d{4}-\d{2}-\d{2}$/.test(fechaFin)) return false;
@@ -34,13 +35,16 @@
         return dias >= 1 && dias <= 365 && fechaFin <= fechaHoyLocal();
     };
     const fechaHoyLocal = () => {
-        const d = new Date();
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+        const v = k => p.find(x => x.type === k)?.value;
+        return `${v('year')}-${v('month')}-${v('day')}`;
     };
 
     function limpiarResultados(mensaje = 'Selecciona fecha inicial y fecha final para consultar las checadas.') {
         dashboardController?.abort();
         tablaController?.abort();
+        dashboardController = null;
+        tablaController = null;
         chart?.destroy();
         chart = null;
         analiticaController?.abort();
@@ -64,6 +68,8 @@
         celdaDept.colSpan = 5; celdaDept.className = 'text-center text-muted py-4'; celdaDept.textContent = mensaje;
         filaDept.append(celdaDept); $('bioDeptTabla').replaceChildren(filaDept);
         $('bioTotal').textContent = '—';
+        $('bioTotalBiometrico').textContent = '—';
+        $('bioTotalDigital').textContent = '—';
         $('bioPersonas').textContent = '—';
         $('bioSync').textContent = '—';
         $('bioSyncDetalle').textContent = 'Sin periodo seleccionado';
@@ -92,7 +98,7 @@
     };
 
     async function cargarCatalogos() {
-        const r = await fetch('?handler=Catalogos', { headers: { Accept: 'application/json' } });
+        const r = await fetch('?handler=CatalogosUnificados', { headers: { Accept: 'application/json' }, cache: 'no-store' });
         if (!r.ok) throw Error('Error cargando catálogos');
         const d = await r.json();
         if (!d.success) throw Error(d.message || 'No fue posible cargar los catálogos');
@@ -100,6 +106,8 @@
         $('bioDept').replaceChildren(new Option('Todos los departamentos', ''));
         for (const area of d.areas || []) $('bioDept').add(new Option(area, area));
         actualizarColaboradores();
+        for (const area of d.areas || []) $('bioReporteDept').add(new Option(area, area));
+        actualizarColaboradoresReporte();
     }
 
     function actualizarColaboradores() {
@@ -109,7 +117,7 @@
             .filter(e => !dept || String(e.departamento || '').trim().toLocaleLowerCase('es-MX') === dept)
             .sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es-MX', { sensitivity: 'base' }));
         $('bioEmpleado').replaceChildren(new Option('Todos los colaboradores', ''));
-        for (const e of empleados) $('bioEmpleado').add(new Option(`${e.nombre} (${e.codigo})`, e.codigo));
+        for (const e of empleados) $('bioEmpleado').add(new Option(`${e.nombre} (${e.etiqueta || e.codigo})`, e.codigo));
         $('bioEmpleado').value = empleados.some(e => String(e.codigo) === anterior) ? anterior : '';
     }
 
@@ -118,21 +126,26 @@
         dashboardController?.abort();
         const current = dashboardController = new AbortController();
         try {
-            const r = await fetch(`?handler=Dashboard&${params(filtros())}`, { signal: current.signal, headers: { Accept: 'application/json' } });
+            const r = await fetch(`?handler=DashboardUnificado&${params(filtrosUnificados())}`, { signal: current.signal, headers: { Accept: 'application/json' }, cache: 'no-store' });
             const d = await r.json();
             if (!r.ok || !d.success) throw Error(d.message || 'Error consultando registros');
+            if (current !== dashboardController || current.signal.aborted) return;
             $('bioTotal').textContent = num(d.total);
+            $('bioTotalBiometrico').textContent = num(d.totalBiometrico);
+            $('bioTotalDigital').textContent = num(d.totalDigital);
             $('bioPersonas').textContent = num(d.personas);
             $('bioSync').textContent = d.ultima?.estado || 'Sin ejecuciones';
             $('bioSyncDetalle').textContent = d.ultima?.inicioUtc ? `Inicio UTC: ${d.ultima.inicioUtc.replace('T', ' ').substring(0, 19)}` : 'Sin información todavía';
             chart?.destroy();
             if (typeof Chart !== 'undefined') chart = new Chart($('bioChart'), {
                 type: 'bar',
-                data: { labels: (d.porDia || []).map(x => x.fecha.substring(0, 10)), datasets: [{ label: 'Checadas', data: (d.porDia || []).map(x => x.total), backgroundColor: '#21166b', borderRadius: 5 }] },
-                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+                data: { labels: (d.porDia || []).map(x => x.fecha.substring(0, 10)), datasets: [{ label: 'Biométrico', data: (d.porDia || []).map(x => x.biometrico), backgroundColor: '#21166b', borderRadius: 5 }, { label: 'Reloj Checador', data: (d.porDia || []).map(x => x.digital), backgroundColor: '#198754', borderRadius: 5 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true } }, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } } }
             });
         } catch (e) {
-            if (e.name !== 'AbortError') { console.error('BioTime dashboard:', e); throw e; }
+            if (e.name !== 'AbortError' && current === dashboardController) { console.error('BioTime dashboard:', e); throw e; }
+        } finally {
+            if (current === dashboardController) dashboardController = null;
         }
     }
 
@@ -142,10 +155,11 @@
         const current = tablaController = new AbortController();
         $('bioTablaEstado').textContent = 'Consultando checadas...';
         try {
-            const q = params({ ...filtros(), buscar: $('bioBuscar').value.trim(), pagina: paginaActual, tamano: $('bioTamano').value });
-            const r = await fetch(`?handler=Checadas&${q}`, { signal: current.signal, headers: { Accept: 'application/json' } });
+            const q = params({ ...filtrosUnificados(), buscar: $('bioBuscar').value.trim(), pagina: paginaActual, tamano: $('bioTamano').value });
+            const r = await fetch(`?handler=ChecadasUnificadas&${q}`, { signal: current.signal, headers: { Accept: 'application/json' }, cache: 'no-store' });
             const d = await r.json();
             if (!r.ok || !d.success) throw Error(d.message || 'Error consultando checadas');
+            if (current !== tablaController || current.signal.aborted) return;
             paginaActual = d.pagina;
             const tbody = $('bioTabla');
             tbody.replaceChildren();
@@ -155,8 +169,16 @@
             }
             for (const x of d.registros) {
                 const fh = fechaHora(x.fechaHora), tr = document.createElement('tr');
-                for (const value of [`${x.nombre || 'Sin nombre'} (${x.codigo})`, x.departamento || '—', fh.fecha, fh.hora, x.estado ?? '—', x.dispositivo || '—']) {
-                    const td = document.createElement('td'); td.textContent = value; tr.append(td);
+                const digital = x.fuente === 'INTRANET';
+                const nombres = { Entrada: 'Entrada', SalidaComer: 'Salida a comer', RegresoComer: 'Regreso de comer', Salida: 'Salida laboral' };
+                const valores = [`${x.nombre || 'Sin nombre'} (${x.codigo})`, fh.fecha, fh.hora,
+                    (nombres[x.tipo] || 'Sin clasificar') + (x.propuesta ? ' (propuesto)' : ''),
+                    digital ? 'Reloj Checador' : 'Biométrico', x.cumplimiento || 'Por revisar'];
+                for (const [i, value] of valores.entries()) {
+                    const td = document.createElement('td'); td.textContent = value;
+                    if (i === 5) td.classList.add(value.startsWith('A tiempo') ? 'bio-cumple' : value.includes('potencial') ? 'bio-retardo' : value === 'Por revisar' ? 'bio-revision' : 'bio-registrada');
+                    if (i === 3) td.title = `Original: ${x.estado || '—'} · ${x.dispositivo || '—'} · ${x.validacion || '—'}`;
+                    tr.append(td);
                 }
                 tbody.append(tr);
             }
@@ -168,13 +190,15 @@
             $('bioAnterior').disabled = d.pagina <= 1;
             $('bioSiguiente').disabled = d.pagina >= d.paginas;
         } catch (e) {
-            if (e.name !== 'AbortError') {
+            if (e.name !== 'AbortError' && current === tablaController) {
                 console.error('BioTime checadas:', e);
                 $('bioTablaEstado').textContent = 'Error al consultar';
                 const tr = document.createElement('tr'), td = document.createElement('td');
                 td.colSpan = 6; td.className = 'text-center text-danger py-4'; td.textContent = 'No fue posible cargar las checadas.'; tr.append(td); $('bioTabla').replaceChildren(tr);
                 throw e;
             }
+        } finally {
+            if (current === tablaController) tablaController = null;
         }
     }
 
@@ -425,7 +449,43 @@
         });
     }
 
+    let exportando = false;
+    const filtrosReporte = () => ({fechaInicio: $('bioReporteInicio').value, fechaFin: $('bioReporteFin').value, empleado: $('bioReporteEmpleado').value, departamento: $('bioReporteDept').value});
+    function fechasReporteValidas() {
+        const f = filtrosReporte();
+        const dias = (Date.parse(f.fechaFin) - Date.parse(f.fechaInicio))/86400000 + 1;
+        return dias >= 1 && dias <= 365 && f.fechaFin <= fechaHoyLocal();
+    }
+    function actualizarColaboradoresReporte() {
+        const dept = $('bioReporteDept').value, sel = $('bioReporteEmpleado'), anterior = sel.value;
+        const lista = empleadosBioTime.filter(e => !dept || e.departamento === dept);
+        sel.replaceChildren(new Option('Todos los colaboradores', ''));
+        for (const e of lista) sel.add(new Option(`${e.nombre} (${e.etiqueta || e.codigo})`, e.codigo));
+        sel.value = lista.some(e => e.codigo === anterior) ? anterior : '';
+    }
+    function estadoReporte() {
+        $('bioReporteResumen').disabled = exportando || sincronizando || !fechasReporteValidas();
+        if (!exportando) $('bioReportesEstado').textContent = fechasReporteValidas() ? 'Se incluyen ambas fuentes; utiliza Todos para exportar todos los colaboradores.' : 'Selecciona un periodo válido.';
+    }
+    async function descargarConsolidado() {
+        if (!fechasReporteValidas() || sincronizando || exportando) return;
+        const f = filtrosReporte(); exportando = true; estadoReporte();
+        $('bioReportesEstado').textContent = 'Generando Excel consolidado...';
+        let mensaje;
+        try {
+            const r = await fetch(`?handler=ExportarAsistenciaConsolidada&${params(f)}`, {cache:'no-store', credentials:'same-origin'});
+            if (!r.ok) throw Error(await r.text());
+            if (!r.headers.get('content-type')?.includes('spreadsheetml')) throw Error('La respuesta no es un Excel.');
+            const url = URL.createObjectURL(await r.blob());
+            const a = document.createElement('a'); a.href = url; a.download = `INTRANET_Asistencia_${f.fechaInicio}_${f.fechaFin}.xlsx`;
+            document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+            mensaje = 'Excel generado correctamente.';
+        } catch(e) { mensaje = `No fue posible exportar: ${e.message}`; }
+        finally { exportando = false; estadoReporte(); $('bioReportesEstado').textContent = mensaje; }
+    }
+
     function descargarExcel(tipo) {
+        if ($('bioEmpleado').value.startsWith('RC:')) { $('bioReportesEstado').textContent = 'Los reportes anteriores son biométricos. Selecciona un código BioTime o todos los colaboradores.'; return; }
         if (!fechasValidas() || sincronizando) return;
         // El servidor valida rol, fechas y máximo 50000 registros.
         window.location.assign(`?handler=ExportarExcel&${params({ ...filtros(), tipo })}`);
@@ -435,7 +495,7 @@
         paginaActual = 1;
         bioResumenPagina = 1;
         paginaColaboradores = 1;
-        await Promise.all([cargarDashboard(), cargarTabla(), cargarResumenDiario(), cargarAnaliticaDepartamentos(), cargarAnaliticaColaboradores()]);
+        await Promise.all([cargarDashboard(), cargarTabla()]);
         refrescarPestanaActiva();
     }
 
@@ -453,7 +513,7 @@
             if (version !== versionFechas) return;
             const avance = t.diasTotales ? Math.round(t.diasCompletados * 100 / t.diasTotales) : 0;
             estado(`BioTime: ${t.estado} · ${avance}% (${t.diasCompletados}/${t.diasTotales} días)`);
-            $('bioTablaEstado').textContent = `${num(t.checadasInsertadas)} checadas nuevas · ${num(t.diasOmitidos)} días reutilizados`;
+            // El estado del trabajo se muestra en el encabezado, sin reemplazar el total de la tabla local.
             if (t.estado === 'Correcta') return;
             if (t.estado === 'Error' || t.estado === 'Interrumpida')
                 throw Error(`Importación ${t.estado.toLowerCase()} (${t.error || 'sin detalle'}). Revisa el historial de sincronización.`);
@@ -482,7 +542,8 @@
         const current = syncController = new AbortController();
         sincronizando = true;
         estado('Preparando importación BioTime...');
-        $('bioTablaEstado').textContent = 'Solicitando sincronización histórica...';
+        // Consultar SQL Server inmediatamente, sin esperar la API externa.
+        refrescarConsultaUnificada().catch(console.error);
         try {
             const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
             if (!token) throw Error('No se encontró el token antifalsificación');
@@ -510,7 +571,8 @@
             if (e.name === 'AbortError' || version !== versionFechas) return;
             console.error('BioTime histórico:', e);
             estado(`Error al sincronizar: ${e.message}`);
-            $('bioTablaEstado').textContent = 'Se conservan los registros ya importados. Puedes volver a seleccionar el periodo para reintentar.';
+            // Una falla de la API externa no impide consultar las checadas locales.
+            refrescarConsultaUnificada().catch(console.error);
         } finally {
             if (version === versionFechas) sincronizando = false;
         }
@@ -537,8 +599,17 @@
         debounceFechas = setTimeout(sincronizarFechas, 500);
     }
 
+    async function refrescarConsultaUnificada(reiniciarPagina = true) {
+        if (!fechasValidas()) return;
+        if (reiniciarPagina) paginaActual = 1;
+        await Promise.all([cargarDashboard(), cargarTabla()]);
+    }
+
     function actualizarFiltros() {
-        if (sincronizando || !fechasValidas()) return;
+        if (!fechasValidas()) return;
+        if (sincronizando) { refrescarConsultaUnificada().catch(console.error); return; }
+        resetExtras();
+        limpiarResumenDiario();
         refrescarVista().catch(e => { console.error('BioTime filtros:', e); estado('Error de consulta'); });
     }
 
@@ -584,7 +655,7 @@
 
     async function cargarTablaExtra(clave) {
         const t = tablasExtra[clave];
-        if (!t || sincronizando) return;
+        if (!t || (sincronizando && clave !== 'sincronizacion')) return;
         if (clave !== 'sincronizacion' && !fechasValidas()) return;
         const referencia = $('bioHoraReferencia').value;
         if (clave === 'puntualidad' && !referencia) {
@@ -628,6 +699,21 @@
         }
     }
 
+    const gruposExtra = { bioGrupoIncidencias: 'incidencias', bioGrupoPuntualidad: 'puntualidad', bioGrupoCalendario: 'jornadas', bioGrupoSincronizacion: 'sincronizacion' };
+    function actualizarConsultasVisibles() {
+        if (pestanaActual === 'reportes') {
+            const habilitar = fechasValidas() && !sincronizando;
+            $('bioReporteChecadas').disabled = !habilitar;
+            estadoReporte();
+            if (!$('bioGrupoHistorico').hidden && $('bioGrupoHistorico').open && fechasValidas() && !sincronizando) {
+                Promise.all([cargarResumenDiario(), cargarAnaliticaDepartamentos(), cargarAnaliticaColaboradores()]).catch(console.error);
+            }
+        }
+        for (const [id, clave] of Object.entries(gruposExtra)) {
+            const grupo = $(id);
+            if (!grupo.hidden && grupo.open && !grupo.closest('[data-bio-pane]').hidden) cargarTablaExtra(clave);
+        }
+    }
     function activarPestana(clave) {
         if (!pestañas.includes(clave)) return;
         pestanaActual = clave;
@@ -637,15 +723,9 @@
             tab.setAttribute('aria-pressed', String(activa));
         }
         for (const pane of document.querySelectorAll('[data-bio-pane]')) pane.hidden = pane.dataset.bioPane !== clave;
-        // Reportes y auditoría no provocan importación histórica al abrirse.
-        if (clave === 'sincronizacion') cargarTablaExtra(clave);
-        else if (clave === 'reportes') {
-            const habilitar = fechasValidas() && !sincronizando;
-            $('bioReporteChecadas').disabled = !habilitar;
-            $('bioReporteResumen').disabled = !habilitar;
-            $('bioReportesEstado').textContent = habilitar ? 'Se exportará el periodo y filtros seleccionados.' : 'Selecciona ambas fechas y espera la sincronización.';
-        }
-        else if (clave !== 'dashboard' && clave !== 'administracion' && fechasValidas() && !sincronizando) cargarTablaExtra(clave);
+        $('bioFiltrosGlobales').hidden = clave === 'administracion' || clave === 'reportes';
+        if (clave === 'dashboard' && fechasValidas()) refrescarConsultaUnificada(false).catch(console.error);
+        actualizarConsultasVisibles();
     }
 
     function registrarPestanas() {
@@ -674,20 +754,25 @@
             }
         }
         $('bioReporteChecadas').addEventListener('click', () => descargarExcel('checadas'));
-        $('bioReporteResumen').addEventListener('click', () => descargarExcel('resumen'));
+        $('bioReporteResumen').addEventListener('click', descargarConsolidado);
+        ['bioReporteInicio','bioReporteFin','bioReporteEmpleado'].forEach(id => $(id).addEventListener('change', estadoReporte));
+        $('bioReporteDept').addEventListener('change', () => { actualizarColaboradoresReporte(); estadoReporte(); });
+        for (const id of [...Object.keys(gruposExtra), 'bioGrupoHistorico']) {
+            $(id).addEventListener('toggle', () => { if ($(id).open && !$(id).closest('[data-bio-pane]').hidden) actualizarConsultasVisibles(); });
+        }
         resetExtras();
         activarPestana('dashboard');
     }
 
     function refrescarPestanaActiva() {
-        if (pestanaActual === 'reportes') activarPestana('reportes');
-        else if (pestanaActual !== 'dashboard' && pestanaActual !== 'administracion') cargarTablaExtra(pestanaActual);
+        actualizarConsultasVisibles();
     }
 
     async function init() {
         // Sin periodo predeterminado: no se consulta ni sincroniza al entrar.
         $('bioInicio').value = '';
         $('bioFin').value = '';
+        $('bioReporteInicio').value = fechaHoyLocal(); $('bioReporteFin').value = fechaHoyLocal();
         limpiarResultados();
         registrarEventosResumenDiario();
         registrarColaboradores();
@@ -698,10 +783,32 @@
         ['bioInicio', 'bioFin'].forEach(id => $(id).addEventListener('change', cambioDeFecha));
         $('bioDept').addEventListener('change', () => { actualizarColaboradores(); actualizarFiltros(); });
         $('bioEmpleado').addEventListener('change', actualizarFiltros);
-        $('bioTamano').addEventListener('change', () => { if (!fechasValidas() || sincronizando) return; paginaActual = 1; cargarTabla().catch(console.error); });
-        $('bioBuscar').addEventListener('input', () => { clearTimeout(debounce); if (!fechasValidas() || sincronizando) return; debounce = setTimeout(() => { paginaActual = 1; cargarTabla().catch(console.error); }, 300); });
-        $('bioAnterior').addEventListener('click', () => { if (fechasValidas() && !sincronizando && paginaActual > 1) { paginaActual--; cargarTabla().catch(console.error); } });
-        $('bioSiguiente').addEventListener('click', () => { if (!fechasValidas() || sincronizando || $('bioSiguiente').disabled) return; paginaActual++; cargarTabla().catch(console.error); });
+        $('bioOrigen').addEventListener('change', () => refrescarConsultaUnificada().catch(console.error));
+        $('bioActualizarLocal').addEventListener('click', () => refrescarConsultaUnificada().catch(console.error));
+        const refrescarSiVisible = () => {
+            if (!document.hidden && pestanaActual === 'dashboard' && fechasValidas() &&
+                !dashboardController && !tablaController) refrescarConsultaUnificada(false).catch(console.error);
+        };
+        document.addEventListener('visibilitychange', refrescarSiVisible);
+        // Consulta ligera solo cuando se visualiza el día actual.
+        // Nunca crea una tarea de sincronización histórica.
+        window.setInterval(() => {
+            const hoy = fechaHoyLocal();
+            if ($('bioInicio').value === hoy && $('bioFin').value === hoy) refrescarSiVisible();
+        }, 30000);
+        if (typeof BroadcastChannel === 'function') {
+            try {
+                const canal = new BroadcastChannel('intranet-asistencia');
+                canal.onmessage = e => {
+                    if (e.data === 'checadas-actualizadas') refrescarSiVisible();
+                };
+                window.addEventListener('pagehide', e => { if (!e.persisted) canal.close(); });
+            } catch (e) { console.debug('Canal local de asistencia no disponible.', e); }
+        }
+        $('bioTamano').addEventListener('change', () => { if (!fechasValidas()) return; paginaActual = 1; cargarTabla().catch(console.error); });
+        $('bioBuscar').addEventListener('input', () => { clearTimeout(debounce); if (!fechasValidas()) return; debounce = setTimeout(() => { paginaActual = 1; cargarTabla().catch(console.error); }, 300); });
+        $('bioAnterior').addEventListener('click', () => { if (fechasValidas() && paginaActual > 1) { paginaActual--; cargarTabla().catch(console.error); } });
+        $('bioSiguiente').addEventListener('click', () => { if (!fechasValidas() || $('bioSiguiente').disabled) return; paginaActual++; cargarTabla().catch(console.error); });
         try {
             await cargarCatalogos();
             // No consultar dashboard, tabla ni crear trabajos hasta seleccionar ambas fechas.

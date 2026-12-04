@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace ERPSEI.Services.RelojChecador;
@@ -9,258 +8,103 @@ public static class RelojReglasEvaluacionTH
     public sealed class DatosJornada
     {
         public TimeSpan? EntradaProgramada { get; set; }
+        // Primer minuto de retardo (09:16 para horario ordinario).
         public TimeSpan? LimiteRetardo { get; set; }
         public TimeSpan? SalidaProgramada { get; set; }
-
         public DateTime? EntradaReal { get; set; }
         public DateTime? SalidaComerReal { get; set; }
         public DateTime? RegresoComerReal { get; set; }
         public DateTime? SalidaReal { get; set; }
-
         public bool ConflictosSinResolver { get; set; }
         public bool ContextoTHRequiereRevision { get; set; }
+        public bool PermisoComidaPorRevisar { get; set; }
     }
-
     public sealed class Resultado
     {
-        // Compatibilidad con resultados existentes.
         public string Puntualidad { get; set; } = "NoEvaluable";
         public string EstadoJornada { get; set; } = "JornadaIncompleta";
         public string EstadoSalida { get; set; } = "NoEvaluable";
-
-        // Nuevas dimensiones independientes.
+        public string EstadoRegresoComida { get; set; } = "NoEvaluable";
         public string IntegridadChecadas { get; set; } = "Incompleta";
         public string CumplimientoHorario { get; set; } = "NoEvaluable";
-
-        // Solo calculados con una secuencia íntegra.
         public TimeSpan? TiempoTotalRegistrado { get; set; }
         public TimeSpan? TiempoComidaRegistrado { get; set; }
         public TimeSpan? TiempoEfectivoRegistrado { get; set; }
-
-        // Desviaciones preliminares, no sanciones.
         public int? MinutosRetardoPotencial { get; set; }
         public int? MinutosSalidaAnticipadaPotencial { get; set; }
-
+        public int? MinutosRetardoComidaPotencial { get; set; }
         public bool RequiereRevisionTH { get; set; } = true;
-        public bool PermiteCierreAutomatico { get; set; } = false;
-
+        public bool PermiteCierreAutomatico { get; set; }
         public List<string> Observaciones { get; set; } = new();
     }
-
     public static Resultado Evaluar(DatosJornada datos)
     {
         ArgumentNullException.ThrowIfNull(datos);
-
-        var resultado = new Resultado();
-
-        // La revisión TH sigue siendo obligatoria.
-        resultado.RequiereRevisionTH = true;
-        resultado.PermiteCierreAutomatico = false;
-
-        // 1. CONFLICTOS ADMINISTRATIVOS
+        var r = new Resultado();
         if (datos.ConflictosSinResolver)
         {
-            resultado.EstadoJornada = "RequiereConciliacion";
-            resultado.IntegridadChecadas = "RequiereConciliacion";
-            resultado.CumplimientoHorario = "NoEvaluable";
-
-            resultado.Observaciones.Add(
-                "Existen movimientos duplicados sin " +
-                "resolución administrativa.");
-
-            return resultado;
+            r.EstadoJornada = r.IntegridadChecadas = "RequiereConciliacion";
+            r.Observaciones.Add("Existen movimientos duplicados sin resolución administrativa.");
+            return r;
         }
-
-        bool entrada = datos.EntradaReal.HasValue;
-        bool salidaComer = datos.SalidaComerReal.HasValue;
-        bool regresoComer = datos.RegresoComerReal.HasValue;
-        bool salida = datos.SalidaReal.HasValue;
-
-        bool sinMovimientos =
-            !entrada && !salidaComer &&
-            !regresoComer && !salida;
-
-        bool cuatroMovimientos =
-            entrada && salidaComer &&
-            regresoComer && salida;
-
-        bool secuenciaCorrecta =
-            cuatroMovimientos &&
-            datos.EntradaReal!.Value <
-                datos.SalidaComerReal!.Value &&
-            datos.SalidaComerReal.Value <
-                datos.RegresoComerReal!.Value &&
-            datos.RegresoComerReal.Value <
-                datos.SalidaReal!.Value;
-
-        // 2. INTEGRIDAD DE CHECADAS
-        if (sinMovimientos)
+        bool entrada = datos.EntradaReal.HasValue, comida = datos.SalidaComerReal.HasValue,
+            regreso = datos.RegresoComerReal.HasValue, salida = datos.SalidaReal.HasValue;
+        bool cuatro = entrada && comida && regreso && salida;
+        bool secuencia = cuatro && datos.EntradaReal!.Value.Date == datos.SalidaReal!.Value.Date &&
+            datos.EntradaReal.Value < datos.SalidaComerReal!.Value &&
+            datos.SalidaComerReal.Value < datos.RegresoComerReal!.Value && datos.RegresoComerReal.Value < datos.SalidaReal.Value;
+        if (!entrada && !comida && !regreso && !salida)
         {
-            resultado.EstadoJornada = "SinMovimientos";
-            resultado.IntegridadChecadas = "SinMovimientos";
-
-            resultado.Observaciones.Add(
-                "No existen movimientos confirmados. " +
-                "Esto no representa automáticamente una falta.");
+            r.EstadoJornada = r.IntegridadChecadas = "SinMovimientos";
+            r.Observaciones.Add("Sin movimientos confirmados; no constituye falta automática.");
         }
-        else if (!cuatroMovimientos)
+        else if (!cuatro) r.Observaciones.Add("Faltan movimientos confirmados; revisar excepciones y jornada en curso.");
+        else if (!secuencia)
         {
-            resultado.EstadoJornada = "JornadaIncompleta";
-            resultado.IntegridadChecadas = "Incompleta";
-
-            resultado.Observaciones.Add(
-                "Faltan movimientos confirmados " +
-                "para completar la jornada.");
-        }
-        else if (!secuenciaCorrecta)
-        {
-            resultado.EstadoJornada = "SecuenciaInconsistente";
-            resultado.IntegridadChecadas = "SecuenciaInconsistente";
-
-            resultado.Observaciones.Add(
-                "Los movimientos no siguen " +
-                "el orden cronológico esperado.");
+            r.EstadoJornada = r.IntegridadChecadas = "SecuenciaInconsistente";
+            r.Observaciones.Add("Secuencia cronológica inconsistente.");
+            return r;
         }
         else
         {
-            resultado.EstadoJornada = "JornadaCompleta";
-            resultado.IntegridadChecadas = "Completa";
-
-            // 3. TIEMPOS REGISTRADOS
-            TimeSpan total =
-                datos.SalidaReal!.Value -
-                datos.EntradaReal!.Value;
-
-            TimeSpan comida =
-                datos.RegresoComerReal!.Value -
-                datos.SalidaComerReal!.Value;
-
-            resultado.TiempoTotalRegistrado = total;
-            resultado.TiempoComidaRegistrado = comida;
-            resultado.TiempoEfectivoRegistrado =
-                total - comida;
+            r.EstadoJornada = "JornadaCompleta"; r.IntegridadChecadas = "Completa";
+            r.TiempoTotalRegistrado = datos.SalidaReal!.Value - datos.EntradaReal!.Value;
+            r.TiempoComidaRegistrado = datos.RegresoComerReal!.Value - datos.SalidaComerReal!.Value;
+            r.TiempoEfectivoRegistrado = r.TiempoTotalRegistrado - r.TiempoComidaRegistrado;
         }
-
-        // 4. HORARIO APLICABLE
-        bool horarioDisponible =
-            datos.EntradaProgramada.HasValue &&
-            datos.LimiteRetardo.HasValue &&
-            datos.SalidaProgramada.HasValue;
-
-        // Los turnos nocturnos necesitan una regla
-        // específica con fecha y zona horaria.
-        bool horarioMismoDia =
-            horarioDisponible &&
-            datos.SalidaProgramada!.Value >
-                datos.EntradaProgramada!.Value;
-
-        if (horarioDisponible && !horarioMismoDia)
+        bool horario = datos.EntradaProgramada.HasValue && datos.LimiteRetardo.HasValue && datos.SalidaProgramada.HasValue;
+        if (!horario) return r;
+        if (datos.SalidaProgramada!.Value <= datos.EntradaProgramada!.Value || datos.LimiteRetardo!.Value < datos.EntradaProgramada.Value)
         {
-            resultado.EstadoSalida = "RequiereRevisionHorario";
-            resultado.CumplimientoHorario =
-                "RequiereRevisionHorario";
-
-            resultado.Observaciones.Add(
-                "El horario requiere evaluación especial " +
-                "por posible cruce de medianoche.");
-
-            return resultado;
+            r.EstadoSalida = r.CumplimientoHorario = "RequiereRevisionHorario";
+            r.Observaciones.Add("Horario inconsistente o nocturno; requiere evaluación especial."); return r;
         }
-
-        // 5. PUNTUALIDAD
-        if (entrada && horarioMismoDia)
+        if (entrada)
         {
-            TimeSpan entradaReal =
-                datos.EntradaReal!.Value.TimeOfDay;
-
-            TimeSpan limite =
-                datos.LimiteRetardo!.Value;
-
-            if (entradaReal <= limite)
-            {
-                resultado.Puntualidad = "Puntual";
-            }
-            else
-            {
-                resultado.Puntualidad = "RetardoPotencial";
-
-                // Redondeo hacia arriba para registrar
-                // cualquier fracción de minuto excedida.
-                resultado.MinutosRetardoPotencial =
-                    (int)Math.Ceiling(
-                        (entradaReal - limite).TotalMinutes);
-
-                resultado.Observaciones.Add(
-                    "La entrada supera el límite de " +
-                    "tolerancia. Requiere revisión TH.");
-            }
+            var hora = datos.EntradaReal!.Value.TimeOfDay; var limite = datos.LimiteRetardo!.Value;
+            r.Puntualidad = hora < limite ? "Puntual" : "RetardoPotencial";
+            if (hora >= limite) r.MinutosRetardoPotencial = (int)Math.Floor((hora - limite).TotalMinutes) + 1;
         }
-
-        // 6. SALIDA ANTICIPADA
-        if (salida && horarioMismoDia)
+        if (salida)
         {
-            TimeSpan salidaReal =
-                datos.SalidaReal!.Value.TimeOfDay;
-
-            TimeSpan salidaEsperada =
-                datos.SalidaProgramada!.Value;
-
-            if (salidaReal < salidaEsperada)
-            {
-                resultado.EstadoSalida =
-                    "SalidaAnticipadaPotencial";
-
-                resultado.MinutosSalidaAnticipadaPotencial =
-                    (int)Math.Ceiling(
-                        (salidaEsperada - salidaReal)
-                            .TotalMinutes);
-
-                resultado.Observaciones.Add(
-                    "La salida es anterior al horario " +
-                    "programado. No se genera incidencia " +
-                    "automáticamente.");
-            }
-            else
-            {
-                resultado.EstadoSalida = "SalidaEnHorario";
-            }
+            var hora = datos.SalidaReal!.Value.TimeOfDay; var esperada = datos.SalidaProgramada.Value;
+            r.EstadoSalida = hora < esperada ? "SalidaAnticipadaPotencial" : "SalidaEnHorario";
+            if (hora < esperada) r.MinutosSalidaAnticipadaPotencial = (int)Math.Ceiling((esperada - hora).TotalMinutes);
         }
-
-        // 7. CUMPLIMIENTO PRELIMINAR
-        if (horarioMismoDia)
+        // POL-TH-04: horario general y recepción. No inferir la comida de horarios especiales.
+        bool ordinario = (datos.EntradaProgramada == new TimeSpan(9, 0, 0) || datos.EntradaProgramada == new TimeSpan(8, 45, 0)) && datos.SalidaProgramada == new TimeSpan(18, 0, 0);
+        if (regreso && ordinario && !datos.PermisoComidaPorRevisar)
         {
-            if (!secuenciaCorrecta)
-            {
-                resultado.CumplimientoHorario =
-                    "NoConcluyente";
-            }
-            else if (
-                resultado.Puntualidad == "RetardoPotencial" ||
-                resultado.EstadoSalida ==
-                    "SalidaAnticipadaPotencial")
-            {
-                resultado.CumplimientoHorario =
-                    "DesviacionesPotenciales";
-            }
-            else
-            {
-                // No equivale a jornada pagable ni
-                // a cumplimiento laboral aprobado.
-                resultado.CumplimientoHorario =
-                    "SinDesviacionesDetectadas";
-            }
+            var hora = datos.RegresoComerReal!.Value.TimeOfDay; var limite = new TimeSpan(15, 6, 0);
+            r.EstadoRegresoComida = hora < limite ? "Puntual" : "RetardoPotencial";
+            if (hora >= limite) r.MinutosRetardoComidaPotencial = (int)Math.Floor((hora - limite).TotalMinutes) + 1;
         }
-
-        // 8. CONTEXTO DE TALENTO HUMANO
-        if (datos.ContextoTHRequiereRevision)
-        {
-            resultado.Observaciones.Add(
-                "Existen ausencias, permisos o modalidades " +
-                "que requieren revisión contextual de TH.");
-        }
-
-        // Nunca generar faltas, descuentos ni
-        // cierre automático desde estas reglas.
-        return resultado;
+        if (r.Puntualidad == "RetardoPotencial") r.Observaciones.Add("Retardo potencial de entrada.");
+        if (r.EstadoRegresoComida == "RetardoPotencial") r.Observaciones.Add("Regreso posterior a la tolerancia de comida.");
+        if (r.EstadoSalida == "SalidaAnticipadaPotencial") r.Observaciones.Add("Salida anticipada potencial.");
+        r.CumplimientoHorario = r.Puntualidad == "RetardoPotencial" || r.EstadoRegresoComida == "RetardoPotencial" || r.EstadoSalida == "SalidaAnticipadaPotencial" ? "DesviacionesPotenciales" : secuencia && r.EstadoRegresoComida != "NoEvaluable" ? "SinDesviacionesDetectadas" : "NoConcluyente";
+        if (datos.ContextoTHRequiereRevision) r.Observaciones.Add("Permisos o modalidades requieren revisión contextual TH.");
+        if (regreso && r.EstadoRegresoComida == "NoEvaluable") r.Observaciones.Add("Horario de comida especial o permiso pendiente de verificar.");
+        return r;
     }
 }

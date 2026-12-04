@@ -119,7 +119,7 @@ public sealed partial class IndexModel
         {
             var valores = new[]
             {
-                r.EmpleadoId.ToString(CultureInfo.InvariantCulture),
+                r.EmpleadoId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                 r.Colaborador,
                 r.Fecha.ToString("yyyy-MM-dd"),
                 r.Horario,

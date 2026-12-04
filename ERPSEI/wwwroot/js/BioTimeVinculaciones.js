@@ -10,7 +10,10 @@
         pagina: 1,
         tamano: 10,
         cargado: false,
-        cargando: false
+        cargando: false,
+        seleccion: new Set(),
+        lote: [],
+        procesando: false
     };
 
     const token = () =>
@@ -167,7 +170,7 @@
         if (!visibles.length) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="7"
+                    <td colspan="8"
                         class="text-center text-muted py-4">
                         No se encontraron vinculaciones.
                     </td>
@@ -219,6 +222,7 @@
 
                 return `
                     <tr>
+                        <td>${x.candidatoMasivo ? `<input type="checkbox" class="form-check-input" aria-label="Seleccionar ${escapeHtml(x.nombreIntranet)}" data-vb-seleccion="${escapeHtml(x.id)}" ${estado.seleccion.has(String(x.id)) ? "checked" : ""} ${estado.procesando ? "disabled" : ""}>` : "—"}</td>
                         <td>
                             <strong>${escapeHtml(x.nombreIntranet)}</strong>
                             <div class="text-muted small">
@@ -255,10 +259,11 @@
 
         $("vbSiguiente").disabled =
             estado.pagina >= paginas;
+        actualizarSeleccion();
     }
 
     async function cargar() {
-        if (estado.cargando) return;
+        if (estado.cargando || estado.procesando) return;
 
         estado.cargando = true;
         mostrarMensaje("Consultando vinculaciones...");
@@ -287,6 +292,7 @@
             estado.registros = Array.isArray(json.registros)
                 ? json.registros : [];
 
+            estado.seleccion.clear();
             estado.cargado = true;
 
             actualizarIndicadores();
@@ -472,7 +478,61 @@
         }
     }
 
+    function actualizarSeleccion() {
+        $("vbSeleccionTotal").textContent = `${estado.seleccion.size} seleccionados`;
+        $("vbMasivo").disabled = !estado.seleccion.size || estado.procesando;
+        $("vbSeleccionar").disabled = estado.procesando;
+        $("vbLimpiar").disabled = estado.procesando;
+    }
+
+    function iniciarMasivo() {
+        $("vbSeleccionar").addEventListener("click", () => {
+            if (estado.procesando) return;
+            estado.seleccion = new Set(estado.filtrados.filter(x => x.candidatoMasivo).map(x => String(x.id)));
+            renderizar();
+        });
+        $("vbLimpiar").addEventListener("click", () => { estado.seleccion.clear(); renderizar(); });
+        $("vbTabla").addEventListener("change", e => {
+            const el = e.target.closest("[data-vb-seleccion]");
+            if (!el || estado.procesando) return;
+            if (el.checked) estado.seleccion.add(el.dataset.vbSeleccion);
+            else estado.seleccion.delete(el.dataset.vbSeleccion);
+            actualizarSeleccion();
+        });
+        $("vbMasivo").addEventListener("click", () => {
+            estado.lote = estado.registros.filter(x => x.candidatoMasivo && estado.seleccion.has(String(x.id)));
+            if (!estado.lote.length || estado.lote.length > 250) { mostrarMensaje("Selecciona entre 1 y 250 candidatos.", "warning"); return; }
+            $("vbFormMasivo").reset();
+            $("vbMasivoError").textContent = "";
+            $("vbMasivoDetalle").innerHTML = estado.lote.map(x => `<tr><td>${escapeHtml(x.nombreIntranet)} (ID ${escapeHtml(x.empleadoId)})</td><td>${escapeHtml(x.nombreBioTime)}</td><td>${escapeHtml(x.empCode)}</td><td>${escapeHtml(formatoVigencia(x))}</td></tr>`).join("");
+            abrirModal("vbModalMasivo");
+        });
+        $("vbFormMasivo").addEventListener("submit", async e => {
+            e.preventDefault();
+            if (estado.procesando || !$("vbMasivoConfirmar").checked) return;
+            estado.procesando = true;
+            $("vbMasivoGuardar").disabled = true;
+            actualizarSeleccion();
+            let mensaje, tipo;
+            try {
+                if (!token()) throw new Error("Token de seguridad no disponible.");
+                const r = await fetch(urlHandler("ValidarVinculacionesMasivas"), {
+                    method: "POST", credentials: "same-origin",
+                    headers: { "Content-Type": "application/json", "Accept": "application/json", "RequestVerificationToken": token() },
+                    body: JSON.stringify({ confirmarIdentidades: true, vinculaciones: estado.lote.map(x => ({ id: x.id, fechaInicio: fechaCorta(x.fechaInicio), fechaFin: x.fechaFin ? fechaCorta(x.fechaFin) : null })) })
+                });
+                const data = await r.json();
+                mensaje = data.message || `HTTP ${r.status}`;
+                tipo = r.ok && data.success ? "success" : "warning";
+                const fallos = (data.resultados || []).filter(x => !x.correcto).map(x => `ID ${x.id}: ${x.mensaje}`);
+                if (fallos.length) mensaje += " " + fallos.join("; ");
+            } catch (error) { mensaje = `${error.message}. Actualiza antes de reintentar; algunas operaciones podrían haberse completado.`; tipo = "danger"; }
+            finally { estado.procesando = false; $("vbMasivoGuardar").disabled = false; estado.seleccion.clear(); estado.lote = []; cerrarModal("vbModalMasivo"); await cargar(); renderizar(); mostrarMensaje(mensaje, tipo); }
+        });
+    }
+
     function iniciarEventos() {
+        iniciarMasivo();
         $("vbActualizar").addEventListener("click", cargar);
 
         for (const id of [

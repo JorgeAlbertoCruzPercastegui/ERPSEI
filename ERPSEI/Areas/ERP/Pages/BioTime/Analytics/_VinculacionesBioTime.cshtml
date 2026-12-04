@@ -117,10 +117,20 @@
             </div>
         </div>
 
+        <div class="border rounded p-3 mb-3">
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <button type="button" id="vbSeleccionar" class="btn btn-outline-primary btn-sm">Seleccionar candidatos filtrados</button>
+                <button type="button" id="vbLimpiar" class="btn btn-outline-secondary btn-sm">Limpiar selección</button>
+                <button type="button" id="vbMasivo" class="btn btn-success btn-sm" disabled>Validar seleccionados</button>
+                <span id="vbSeleccionTotal" class="small text-muted" aria-live="polite">0 seleccionados</span>
+            </div>
+            <small class="text-muted">La selección incluye todas las páginas filtradas. Solo se admiten candidatos sin conflicto de identidad; confirma su vigencia real antes de validar.</small>
+        </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle">
                 <thead>
                     <tr>
+                        <th>Seleccionar</th>
                         <th>INTRANET</th>
                         <th>BioTime</th>
                         <th>Código</th>
@@ -132,7 +142,7 @@
                 </thead>
                 <tbody id="vbTabla">
                     <tr>
-                        <td colspan="7"
+                        <td colspan="8"
                             class="text-center text-muted py-4">
                             Sin datos cargados
                         </td>
@@ -312,4 +322,120 @@
             </form>
         </div>
     </div>
+</div>
+
+<!-- MODAL: VALIDACIÓN MASIVA -->
+<div class="modal fade"
+     id="vbModalMasivo"
+     tabindex="-1"
+     aria-labelledby="vbMasivoTitulo"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl vb-modal-masivo">
+
+        <div class="modal-content">
+
+            <form id="vbFormMasivo">
+
+                <!-- ENCABEZADO FIJO -->
+                <div class="modal-header">
+
+                    <h5 class="modal-title" id="vbMasivoTitulo">
+                        <i class="bi bi-people-fill me-2"></i>
+                        Validar vinculaciones seleccionadas
+                    </h5>
+
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal"
+                            aria-label="Cerrar">
+                    </button>
+
+                </div>
+
+                <!-- CONTENIDO -->
+                <div class="modal-body">
+
+                    <div class="alert alert-info small mb-3">
+                        <i class="bi bi-info-circle-fill me-2"></i>
+                        Se conservarán las fechas de vigencia de cada
+                        colaborador. Verifica las identidades con
+                        Talento Humano antes de confirmar.
+                    </div>
+
+                    <div class="table-responsive vb-masivo-tabla">
+
+                        <table class="table table-sm table-hover align-middle mb-0">
+
+                            <thead>
+                                <tr>
+                                    <th>Colaborador INTRANET</th>
+                                    <th>Colaborador BioTime</th>
+                                    <th>Código</th>
+                                    <th>Vigencia</th>
+                                </tr>
+                            </thead>
+
+                            <tbody id="vbMasivoDetalle">
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                </div>
+
+                <!-- CONFIRMACIÓN Y BOTONES FIJOS -->
+                <div class="modal-footer vb-masivo-footer">
+
+                    <div class="w-100">
+
+                        <div class="form-check">
+
+                            <input type="checkbox"
+                                   id="vbMasivoConfirmar"
+                                   class="form-check-input"
+                                   required />
+
+                            <label for="vbMasivoConfirmar"
+                                   class="form-check-label">
+                                Confirmo que verifiqué todas las
+                                identidades y sus vigencias.
+                            </label>
+
+                        </div>
+
+                        <div id="vbMasivoError"
+                             class="small text-danger mt-2"
+                             role="alert">
+                        </div>
+
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 w-100 mt-2">
+
+                        <button type="button"
+                                class="btn btn-outline-secondary"
+                                data-bs-dismiss="modal">
+                            <i class="bi bi-x-lg me-1"></i>
+                            Cancelar
+                        </button>
+
+                        <button type="submit"
+                                id="vbMasivoGuardar"
+                                class="btn btn-success">
+                            <i class="bi bi-check-circle me-1"></i>
+                            Confirmar validación
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
 </div>

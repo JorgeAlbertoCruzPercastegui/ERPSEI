@@ -540,6 +540,114 @@ public sealed class RelojVinculacionesBioTimeService
     }
 
     // =========================================================
+    // VALIDACIÓN MASIVA CONTROLADA DE VINCULACIONES
+    // =========================================================
+
+    public sealed class VinculacionMasivaItem
+    {
+        public long Id { get; set; }
+
+        public DateTime FechaInicio { get; set; }
+
+        public DateTime? FechaFin { get; set; }
+    }
+
+    public sealed class VinculacionMasivaResultado
+    {
+        public bool Correcto { get; set; }
+
+        public int TotalSolicitadas { get; set; }
+
+        public int TotalValidadas { get; set; }
+
+        public int TotalRechazadas { get; set; }
+
+        public string Mensaje { get; set; } = "";
+
+        public List<VinculacionResultado> Resultados { get; set; }
+            = new();
+    }
+
+    public async Task<VinculacionMasivaResultado> ValidarMasivamenteAsync(
+        IReadOnlyCollection<VinculacionMasivaItem> vinculaciones,
+        string validadoPorUserId,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(vinculaciones);
+
+        if (string.IsNullOrWhiteSpace(validadoPorUserId) ||
+            validadoPorUserId.Trim().Length > 450)
+        {
+            throw new ArgumentException(
+                "El usuario responsable no es válido.");
+        }
+
+        if (vinculaciones.Count == 0 ||
+            vinculaciones.Count > 250)
+        {
+            throw new ArgumentException(
+                "Selecciona entre 1 y 250 vinculaciones.");
+        }
+
+        var ids = new HashSet<long>();
+
+        // Validar la solicitud completa antes de modificar datos.
+        foreach (var item in vinculaciones)
+        {
+            if (item == null ||
+                item.Id <= 0 ||
+                item.FechaInicio == default ||
+                !ids.Add(item.Id) ||
+                (item.FechaFin.HasValue &&
+                 item.FechaFin.Value.Date < item.FechaInicio.Date))
+            {
+                throw new ArgumentException(
+                    "Existen vinculaciones duplicadas o fechas inválidas.");
+            }
+        }
+
+        var resultado = new VinculacionMasivaResultado
+        {
+            TotalSolicitadas = vinculaciones.Count
+        };
+
+        // Ejecutar secuencialmente.
+        // Cada vinculación conserva su propia transacción
+        // y las validaciones del servicio original.
+        foreach (var item in vinculaciones)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            var validacion = await ValidarAsync(
+                item.Id,
+                validadoPorUserId,
+                item.FechaInicio.Date,
+                item.FechaFin?.Date,
+                ct);
+
+            resultado.Resultados.Add(validacion);
+
+            if (validacion.Correcto)
+            {
+                resultado.TotalValidadas++;
+            }
+            else
+            {
+                resultado.TotalRechazadas++;
+            }
+        }
+
+        resultado.Correcto =
+            resultado.TotalRechazadas == 0;
+
+        resultado.Mensaje =
+            $"Vinculaciones validadas: {resultado.TotalValidadas}. " +
+            $"Rechazadas: {resultado.TotalRechazadas}.";
+
+        return resultado;
+    }
+
+    // =========================================================
     // 3. CREAR RESPUESTA DE ERROR
     // =========================================================
     //

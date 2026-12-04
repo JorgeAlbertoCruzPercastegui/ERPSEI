@@ -37,7 +37,10 @@ public sealed class RelojAsistenciaDashboardService
 
     public sealed class JornadaResumen
     {
-        public int EmpleadoId { get; init; }
+        public int? EmpleadoId { get; init; }
+        public string? CodigoBioTime { get; init; }
+        public string MarcasOriginales { get; init; } = "";
+        public bool HorasPropuestas { get; init; }
         public string Colaborador { get; init; } = "";
         public DateTime Fecha { get; init; }
 
@@ -76,6 +79,7 @@ public sealed class RelojAsistenciaDashboardService
 
     public sealed class ResumenDashboard
     {
+        public RelojCatalogoIntegral.Indicadores? Catalogo { get; init; }
         public int TotalJornadas { get; init; }
         public int Pagina { get; init; }
         public int Tamano { get; init; }
@@ -92,7 +96,10 @@ public sealed class RelojAsistenciaDashboardService
 
     private sealed record DiaEmpleado(
         int EmpleadoId,
-        DateTime Fecha);
+        DateTime Fecha,
+        string? CodigoBioTime = null);
+
+    private sealed record MarcaBioVista(string Codigo, string Nombre, DateTime Hora, long Id, int? EmpleadoId);
 
     public async Task<ResumenDashboard> ConsultarAsync(
         Filtros filtros,
@@ -150,26 +157,36 @@ public sealed class RelojAsistenciaDashboardService
 
         // 2. Leer días con checadas de BioTime
         // vinculadas y vigentes.
-        await AgregarDiasBioTimeAsync(
-            dias,
-            inicio,
-            fin,
-            filtros.EmpleadoId,
-            ct);
+        var marcasBio = await LeerMarcasBioAsync(inicio, fin, filtros.EmpleadoId, ct);
+        var catalogo = await RelojCatalogoIntegral.CargarAsync(_db, inicio, fin, ct);
+        marcasBio = marcasBio.Where(m => catalogo.IncluirBioTime(m.Codigo, m.Hora.Date, m.EmpleadoId)).ToList();
+        var gruposBio = marcasBio.GroupBy(m => m.EmpleadoId.HasValue ? new DiaEmpleado(m.EmpleadoId.Value, m.Hora.Date) : new DiaEmpleado(0, m.Hora.Date, m.Codigo.ToUpperInvariant()))
+            .ToDictionary(g => g.Key, g => g.OrderBy(m => m.Hora).ThenBy(m => m.Id).ToList());
+        foreach (var clave in gruposBio.Keys) dias.Add(clave);
+        var gruposDigitales = movimientosDigitales.GroupBy(m => new DiaEmpleado(m.EmpleadoId, TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(m.FechaHoraUtc, DateTimeKind.Utc), ZonaMexico).Date))
+            .ToDictionary(g => g.Key, g => g.Select(m => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(m.FechaHoraUtc, DateTimeKind.Utc), ZonaMexico)).OrderBy(h => h).ToList());
 
-        // Incorporar días laborables sin movimientos.
-        // No se crean checadas ni incidencias.
-        await AgregarDiasLaborablesAsync(
-            dias,
-            inicio,
-            fin,
-            filtros.EmpleadoId,
-            ct);
+        // Reporte ordinario: excluir movimientos digitales de bajas/cuentas técnicas.
+        // Mantener cualquier marca BioTime y su catálogo.
+        foreach (var clave in gruposDigitales.Keys.Where(k => !catalogo.IncluirDigital(k.EmpleadoId)).ToList())
+        {
+            gruposDigitales.Remove(clave);
+            if (!gruposBio.ContainsKey(clave)) dias.Remove(clave);
+        }
+        var personasDia = new Dictionary<DiaEmpleado, RelojCatalogoIntegral.Persona>();
+        for (var fecha = inicio; fecha <= fin; fecha = fecha.AddDays(1))
+            foreach (var p in catalogo.Personas(fecha))
+            {
+                if (filtros.EmpleadoId.HasValue && p.EmpleadoId != filtros.EmpleadoId) continue;
+                var clave = p.EmpleadoId.HasValue ? new DiaEmpleado(p.EmpleadoId.Value, fecha) : new DiaEmpleado(0, fecha, p.Codigos[0].ToUpperInvariant());
+                dias.Add(clave); personasDia[clave] = p;
+            }
 
         if (dias.Count == 0)
         {
             return new ResumenDashboard
             {
+                Catalogo = catalogo.Resumen(fin),
                 Pagina = filtros.Pagina,
                 Tamano = filtros.Tamano,
                 TotalPaginas = 0
@@ -194,19 +211,12 @@ public sealed class RelojAsistenciaDashboardService
 
         var buscar = filtros.Buscar?.Trim() ?? "";
 
+        string NombreDia(DiaEmpleado d) => d.CodigoBioTime != null ? (gruposBio.TryGetValue(d, out var ms) && ms.Count > 0 ? ms[0].Nombre : personasDia[d].Nombre) : empleados[d.EmpleadoId].NombreCompleto;
         var candidatos = dias
-            .Where(x => empleados.ContainsKey(x.EmpleadoId))
-            .Where(x =>
-                string.IsNullOrWhiteSpace(buscar) ||
-                empleados[x.EmpleadoId].NombreCompleto.Contains(
-                    buscar,
-                    StringComparison.OrdinalIgnoreCase) ||
-                x.EmpleadoId.ToString().Contains(buscar))
-            .OrderByDescending(x => x.Fecha)
-            .ThenBy(x =>
-                empleados[x.EmpleadoId].NombreCompleto)
-            .ThenBy(x => x.EmpleadoId)
-            .ToList();
+            .Where(x => x.CodigoBioTime != null || empleados.ContainsKey(x.EmpleadoId))
+            .Where(x => string.IsNullOrWhiteSpace(buscar) || NombreDia(x).Contains(buscar, StringComparison.OrdinalIgnoreCase) || (x.CodigoBioTime ?? x.EmpleadoId.ToString()).Contains(buscar, StringComparison.OrdinalIgnoreCase) || (personasDia.TryGetValue(x, out var personaBuscar) && personaBuscar.Codigos.Any(c => c.Contains(buscar, StringComparison.OrdinalIgnoreCase))))
+            .OrderBy(NombreDia, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("es-MX"), true))
+            .ThenBy(x => x.EmpleadoId).ThenBy(x => x.CodigoBioTime).ThenBy(x => x.Fecha).ToList();
 
         var total = candidatos.Count;
 
@@ -223,6 +233,38 @@ public sealed class RelojAsistenciaDashboardService
         {
             ct.ThrowIfCancellationRequested();
 
+            if (dia.CodigoBioTime != null || !catalogo.IncluirDigital(dia.EmpleadoId))
+            {
+                var originales = gruposBio.TryGetValue(dia, out var bioOriginal) ? bioOriginal : new List<MarcaBioVista>();
+                var p = RelojPropuestaOperativa.ProponerSinHorario(originales.Select(m => ("BIOTIME:" + m.Id, m.Hora)));
+                if (p.Count == 0) p = RelojPropuestaOperativa.ProponerRespaldoVisual(originales.Select(m => ("BIOTIME:" + m.Id, m.Hora)), true);
+                string? Hora(string tipo) => originales.FirstOrDefault(m => p.TryGetValue("BIOTIME:" + m.Id, out var t) && t == tipo)?.Hora.ToString("HH:mm:ss");
+                registros.Add(new JornadaResumen
+                {
+                    EmpleadoId = null,
+                    CodigoBioTime = dia.CodigoBioTime ?? (personasDia.TryGetValue(dia, out var personaBio) ? string.Join(", ", personaBio.Codigos) : originales.FirstOrDefault()?.Codigo),
+                    Colaborador = NombreDia(dia),
+                    Fecha = dia.Fecha,
+                    Horario = dia.CodigoBioTime != null ? "Sin vinculación" : "Sin evaluación laboral",
+                    Estado = originales.Count == 0 ? "SinMovimientos" : "SinVinculacion",
+                    Entrada = Hora("Entrada"),
+                    SalidaComer = Hora("SalidaComer"),
+                    RegresoComer = Hora("RegresoComer"),
+                    Salida = Hora("Salida"),
+                    MovimientosBioTime = originales.Count,
+                    Pendientes = originales.Count,
+                    RequiereRevision = true,
+                    HorasPropuestas = p.Count > 0,
+                    MarcasOriginales = string.Join(", ", originales.Select(m => m.Hora.ToString("HH:mm:ss"))),
+                    Observaciones = originales.Count == 0 ? RelojCatalogoIntegral.NotaSinMarcas(dia.Fecha, false, false, false, null) : "Identidad sin vínculo válido, ambigua o fuera del universo laboral activo. Horas propuestas, si existen; sin evaluación laboral."
+                });
+                continue;
+            }
+
+            gruposBio.TryGetValue(dia, out var bioDia);
+            gruposDigitales.TryGetValue(dia, out var digitalDia);
+            var horasOriginales = (bioDia ?? new List<MarcaBioVista>()).Select(m => (Hora: m.Hora, Fuente: "BIOTIME"))
+                .Concat((digitalDia ?? new List<DateTime>()).Select(h => (Hora: h, Fuente: "INTRANET"))).OrderBy(m => m.Hora).ThenBy(m => m.Fuente).ToList();
             var evaluacion = await _evaluador.EvaluarDiaAsync(
                 dia.EmpleadoId,
                 dia.Fecha,
@@ -266,9 +308,35 @@ public sealed class RelojAsistenciaDashboardService
             // No duplicamos las reglas de puntualidad,
             // salida ni cálculo de horas.
 
-            var evaluacionTH = evaluacion.EvaluacionTH;
+            bool coincide = evaluacion.Movimientos.Select(m => (Hora: m.FechaHoraMexico, Fuente: m.Fuente)).OrderBy(m => m.Hora).ThenBy(m => m.Fuente).SequenceEqual(horasOriginales);
+            if (!coincide) { revision = true; observaciones.Add("Las marcas originales no coinciden con las normalizadas; no se evalúa esta jornada."); }
+            if (horasOriginales.Count == 0 && personasDia.TryGetValue(dia, out var personaSinMarcas))
+            {
+                evaluacion.ContextoTH = contexto;
+                observaciones.Add(RelojCatalogoIntegral.NotaSinMarcas(dia.Fecha, true, personaSinMarcas.Activo, personaSinMarcas.Calcula, evaluacion));
+            }
+            var propuestas = !coincide ? new Dictionary<string, string>() : evaluacion.PermiteEvaluacionLaboral ? RelojPropuestaOperativa.Proponer(evaluacion) : RelojPropuestaOperativa.ProponerSoloVista(evaluacion);
+            bool preliminar = propuestas.Count > 0;
+            var evaluacionTH = !coincide || !evaluacion.PermiteEvaluacionLaboral ? null : preliminar ? RelojPropuestaOperativa.EvaluarVista(evaluacion, propuestas) : evaluacion.EvaluacionTH;
+            var respaldo = new Dictionary<string, string>();
+            if (bioDia != null && (digitalDia == null || digitalDia.Count == 0) && propuestas.Count == 0 &&
+                evaluacion.ResolucionesAplicadas == 0 && evaluacion.MovimientosExcluidosPorResolucion == 0 &&
+                !evaluacion.Movimientos.Any(m => m.Confirmado) && evaluacion.Estado != "ConflictoMovimientos")
+            {
+                respaldo = RelojPropuestaOperativa.ProponerRespaldoVisual(bioDia.Select(m => ("BIOTIME:" + m.Id, m.Hora)), !evaluacion.PermiteEvaluacionLaboral || evaluacion.HorarioId is (1 or 4));
+                if (respaldo.Count > 0) { preliminar = true; revision = true; evaluacionTH = null; observaciones.Add("Clasificación visual por secuencia; confirmar tipos. No implica evaluación laboral."); }
+            }
+            DateTime? HoraVista(string tipo, DateTime? confirmada) => respaldo.Count > 0
+                ? bioDia?.FirstOrDefault(m => respaldo.TryGetValue("BIOTIME:" + m.Id, out var t) && t == tipo)?.Hora
+                : !coincide ? null : confirmada ?? evaluacion.Movimientos.SingleOrDefault(m => propuestas.TryGetValue(m.IdMovimiento, out var t) && t == tipo)?.FechaHoraMexico;
+            if (preliminar) observaciones.Add("Horas propuestas automáticamente; no son confirmaciones de TH.");
+            if (coincide && preliminar && RelojPropuestaOperativa.EsCandidatoViernesCorto(evaluacion))
+            {
+                revision = true;
+                observaciones.Add("Posible viernes corto: validar autorización, guardia y TIME; comida no aplica si se autoriza.");
+            }
 
-            int? minutos = evaluacionTH?
+            int? minutos = !preliminar && evaluacionTH?
                 .TiempoEfectivoRegistrado is TimeSpan efectivo
                     ? (int)Math.Floor(efectivo.TotalMinutes)
                     : null;
@@ -291,12 +359,18 @@ public sealed class RelojAsistenciaDashboardService
             // No existe una tolerancia aprobada de
             // regreso de comida en el horario consultado.
             // No utilizamos una hora fija para todos.
-            bool? comidaPuntual = null;
+            bool? comidaPuntual = evaluacionTH?.EstadoRegresoComida switch
+            {
+                "Puntual" => true,
+                "RetardoPotencial" => false,
+                _ => null
+            };
 
 
             registros.Add(new JornadaResumen
             {
                 EmpleadoId = dia.EmpleadoId,
+                CodigoBioTime = personasDia.TryGetValue(dia, out var pDia) ? string.Join(", ", pDia.Codigos) : null,
                 Colaborador =
                     empleados[dia.EmpleadoId].NombreCompleto,
                 Fecha = dia.Fecha,
@@ -304,19 +378,21 @@ public sealed class RelojAsistenciaDashboardService
                 Horario = evaluacion.HorarioDescripcion ??
                           "Sin horario",
 
-                Estado = evaluacion.Estado,
+                Estado = !coincide ? "PorRevisar" : !evaluacion.PermiteEvaluacionLaboral ? evaluacion.Estado : preliminar ? "PropuestaPreliminar" : evaluacion.Estado,
+                HorasPropuestas = preliminar,
+                MarcasOriginales = string.Join(", ", horasOriginales.Select(m => m.Hora.ToString("HH:mm:ss") + " (" + m.Fuente + ")")),
 
                 Entrada = FormatearHora(
-                    evaluacion.EntradaReal),
+                    HoraVista("Entrada", evaluacion.EntradaReal)),
 
                 SalidaComer = FormatearHora(
-                    evaluacion.SalidaComidaReal),
+                    HoraVista("SalidaComer", evaluacion.SalidaComidaReal)),
 
                 RegresoComer = FormatearHora(
-                    evaluacion.RegresoComidaReal),
+                    HoraVista("RegresoComer", evaluacion.RegresoComidaReal)),
 
                 Salida = FormatearHora(
-                    evaluacion.SalidaReal),
+                    HoraVista("Salida", evaluacion.SalidaReal)),
 
                 EntradaPuntual = puntual,
                 RegresoComidaPuntual = comidaPuntual,
@@ -324,17 +400,13 @@ public sealed class RelojAsistenciaDashboardService
 
                 MinutosEfectivos = minutos,
 
-                MovimientosIntranet =
-                    evaluacion.MovimientosIntranet,
+                MovimientosIntranet = digitalDia?.Count ?? 0,
 
-                MovimientosBioTime =
-                    evaluacion.MovimientosBioTime,
+                MovimientosBioTime = bioDia?.Count ?? 0,
 
-                Confirmados =
-                    evaluacion.MovimientosConfirmados,
+                Confirmados = !coincide ? 0 : evaluacion.MovimientosConfirmados,
 
-                Pendientes =
-                    evaluacion.MovimientosPendientes,
+                Pendientes = !coincide ? horasOriginales.Count : evaluacion.MovimientosPendientes,
 
                 HomeOfficeAutorizado =
                     contexto.HomeOfficeAutorizado,
@@ -351,13 +423,13 @@ public sealed class RelojAsistenciaDashboardService
                 IntegridadChecadas =
                     evaluacionTH?.IntegridadChecadas ?? "NoEvaluable",
 
-                                CumplimientoHorario =
+                CumplimientoHorario =
                     evaluacionTH?.CumplimientoHorario ?? "NoEvaluable",
 
-                                MinutosRetardoPotencial =
+                MinutosRetardoPotencial =
                     evaluacionTH?.MinutosRetardoPotencial,
 
-                                MinutosSalidaAnticipadaPotencial =
+                MinutosSalidaAnticipadaPotencial =
                     evaluacionTH?.MinutosSalidaAnticipadaPotencial,
 
             });
@@ -365,6 +437,7 @@ public sealed class RelojAsistenciaDashboardService
 
         return new ResumenDashboard
         {
+            Catalogo = catalogo.Resumen(fin),
             TotalJornadas = total,
             Pagina = filtros.Pagina,
             Tamano = filtros.Tamano,
@@ -389,201 +462,29 @@ public sealed class RelojAsistenciaDashboardService
     }
 
 
-    private async Task AgregarDiasLaborablesAsync(
-        HashSet<DiaEmpleado> dias,
-        DateTime inicio,
-        DateTime fin,
-        int? empleadoId,
-        CancellationToken ct)
-    {
-        // =========================================================
-        // INTRANET - DÍAS LABORABLES SIN CHECADAS
-        // =========================================================
-        // Solo se consideran colaboradores activos con
-        // cálculo de asistencia habilitado y horario asignado.
-        //
-        // No se generan faltas, incidencias ni descuentos.
-        // =========================================================
-
-        var consultaEmpleados = _db.Empleados
-            .AsNoTracking()
-            .Where(e =>
-                e.Deshabilitado == 0 &&
-                e.CalcularAsistencia == true &&
-                e.HorarioId.HasValue &&
-                e.HorarioId.Value > 0);
-
-        if (empleadoId.HasValue)
-        {
-            consultaEmpleados = consultaEmpleados
-                .Where(e => e.Id == empleadoId.Value);
-        }
-
-        var empleados = await consultaEmpleados
-            .Select(e => new
-            {
-                e.Id,
-                HorarioId = e.HorarioId!.Value
-            })
-            .ToListAsync(ct);
-
-        if (empleados.Count == 0)
-            return;
-
-        // =========================================================
-        // CONSULTAR LOS HORARIOS EXISTENTES
-        // =========================================================
-
-        var horariosIds = empleados
-            .Select(e => e.HorarioId)
-            .Distinct()
-            .ToArray();
-
-        var detalles = await _db.Set<Horario>()
-            .AsNoTracking()
-            .Where(h =>
-                horariosIds.Contains(h.Id) &&
-                h.Deshabilitado.GetValueOrDefault() == 0)
-            .SelectMany(h => h.HorarioDetalles!
-                .Select(d => new
-                {
-                    HorarioId = h.Id,
-                    d.NumeroDiaSemana,
-                    d.Activado,
-                    d.Entrada,
-                    d.ToleranciaEntrada,
-                    d.ToleranciaFalta,
-                    d.Salida,
-                    d.ToleranciaSalida
-                }))
-            .ToListAsync(ct);
-
-        // Si existen dos detalles para el mismo horario y día,
-        // no se toma ninguno hasta corregir la configuración.
-        // Es el mismo criterio de RelojHorariosService.
-
-        var diasConfigurados = detalles
-            .GroupBy(d => new
-            {
-                d.HorarioId,
-                d.NumeroDiaSemana
-            })
-            .Where(g => g.Count() == 1)
-            .Select(g => g.Single())
-            .Where(d =>
-                d.Activado &&
-                d.ToleranciaEntrada >= d.Entrada &&
-                d.ToleranciaFalta >= d.ToleranciaEntrada &&
-                d.Salida > d.Entrada &&
-                d.ToleranciaSalida <= d.Salida)
-            .Select(d => (
-                d.HorarioId,
-                d.NumeroDiaSemana
-            ))
-            .ToHashSet();
-
-        // =========================================================
-        // GENERAR ÚNICAMENTE LOS DÍAS LABORABLES DEL PERIODO
-        // =========================================================
-
-        for (
-            DateTime fecha = inicio.Date;
-            fecha <= fin.Date;
-            fecha = fecha.AddDays(1))
-        {
-            ct.ThrowIfCancellationRequested();
-
-            int numeroDiaSemana = (int)fecha.DayOfWeek;
-
-            foreach (var empleado in empleados)
-            {
-                if (!diasConfigurados.Contains((
-                    empleado.HorarioId,
-                    numeroDiaSemana)))
-                {
-                    continue;
-                }
-
-                // HashSet evita duplicados cuando ya existe
-                // una jornada con movimientos INTRANET o BioTime.
-                dias.Add(new DiaEmpleado(
-                    empleado.Id,
-                    fecha));
-            }
-        }
-    }
-
-    private async Task AgregarDiasBioTimeAsync(
-        HashSet<DiaEmpleado> dias,
-        DateTime inicio,
-        DateTime fin,
-        int? empleadoId,
-        CancellationToken ct)
+    private async Task<List<MarcaBioVista>> LeerMarcasBioAsync(DateTime inicio, DateTime fin, int? empleadoId, CancellationToken ct)
     {
         const string sql = """
-            SELECT DISTINCT
-                v.EmpleadoId,
-                CONVERT(date, c.FechaHora)
+            SELECT c.EmpCode, COALESCE(NULLIF(LTRIM(RTRIM(CONCAT(b.Nombre,N' ',b.Apellidos))),N''),c.EmpCode), c.FechaHora, c.Id, CAST(e.Id AS int)
             FROM dbo.BioTimeChecadas c
-            INNER JOIN dbo.RC_EmpleadosBioTime v
-                ON v.EmpCode = c.EmpCode
-            WHERE v.Estado = 'Validada'
-              AND c.FechaHora >= @Inicio
-              AND c.FechaHora < @Fin
-              AND v.FechaInicio <= CONVERT(date, c.FechaHora)
-              AND (
-                  v.FechaFin IS NULL
-                  OR v.FechaFin >= CONVERT(date, c.FechaHora)
-              )
-              AND (
-                  @EmpleadoId IS NULL
-                  OR v.EmpleadoId = @EmpleadoId
-              );
+            OUTER APPLY (SELECT TOP(1) b.Nombre,b.Apellidos FROM dbo.BioTimeEmpleados b WHERE b.EmpCode=c.EmpCode ORDER BY b.Nombre,b.Apellidos) b
+            OUTER APPLY (SELECT COUNT(DISTINCT v.EmpleadoId) AS Total, MIN(v.EmpleadoId) AS EmpleadoId FROM dbo.RC_EmpleadosBioTime v WHERE v.EmpCode=c.EmpCode AND v.Estado='Validada' AND v.FechaInicio<=CONVERT(date,c.FechaHora) AND (v.FechaFin IS NULL OR v.FechaFin>=CONVERT(date,c.FechaHora))) v
+            LEFT JOIN dbo.Empleados e ON v.Total=1 AND e.Id=v.EmpleadoId
+            WHERE c.FechaHora>=@Inicio AND c.FechaHora<@Fin AND (@EmpleadoId IS NULL OR e.Id=@EmpleadoId)
             """;
-
+        var lista = new List<MarcaBioVista>();
         var conexion = _db.Database.GetDbConnection();
         bool cerrar = conexion.State != ConnectionState.Open;
-
         try
         {
-            if (cerrar)
-                await conexion.OpenAsync(ct);
-
-            await using var cmd = conexion.CreateCommand();
-            cmd.CommandText = sql;
-            cmd.CommandTimeout = 60;
-
-            Parametro(
-                cmd, "@Inicio",
-                DbType.DateTime2, inicio);
-
-            Parametro(
-                cmd, "@Fin",
-                DbType.DateTime2, fin.AddDays(1));
-
-            Parametro(
-                cmd, "@EmpleadoId",
-                DbType.Int32,
-                (object?)empleadoId ?? DBNull.Value);
-
-            await using var lector =
-                await cmd.ExecuteReaderAsync(ct);
-
-            while (await lector.ReadAsync(ct))
-            {
-                dias.Add(new DiaEmpleado(
-                    lector.GetInt32(0),
-                    lector.GetDateTime(1).Date));
-            }
+            if (cerrar) await conexion.OpenAsync(ct);
+            await using var cmd = conexion.CreateCommand(); cmd.CommandText = sql; cmd.CommandTimeout = 60;
+            Parametro(cmd, "@Inicio", DbType.DateTime2, inicio.Date); Parametro(cmd, "@Fin", DbType.DateTime2, fin.Date.AddDays(1)); Parametro(cmd, "@EmpleadoId", DbType.Int32, (object?)empleadoId ?? DBNull.Value);
+            await using var lector = await cmd.ExecuteReaderAsync(ct);
+            while (await lector.ReadAsync(ct)) lista.Add(new MarcaBioVista(lector.GetString(0), lector.GetString(1), lector.GetDateTime(2), Convert.ToInt64(lector.GetValue(3)), lector.IsDBNull(4) ? null : lector.GetInt32(4)));
         }
-        finally
-        {
-            if (cerrar &&
-                conexion.State != ConnectionState.Closed)
-            {
-                await conexion.CloseAsync();
-            }
-        }
+        finally { if (cerrar && conexion.State != ConnectionState.Closed) await conexion.CloseAsync(); }
+        return lista;
     }
 
     private static void Parametro(
