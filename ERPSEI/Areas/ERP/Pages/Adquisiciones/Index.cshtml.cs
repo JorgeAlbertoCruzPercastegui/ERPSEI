@@ -12255,35 +12255,6 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 }
 
                 // =================================================
-                // HU8 - NOTIFICAR A ADQUISICIONES CENTRAL
-                // =================================================
-
-                if (usarHu8)
-                {
-                    try
-                    {
-                        var destinatariosHu8 =
-                            await ObtenerDestinatariosRevisionInicialHu8Async(
-                                solicitud.UsuarioSolicitanteId
-                            );
-
-                        await NotificarCorreoHu8SeguroAsync(
-                            solicitud.Id,
-                            destinatariosHu8,
-                            AdquisicionesFlujoHu8.EventoEnvioInicial
-                        );
-                    }
-                    catch (Exception exCorreo)
-                    {
-                        _logger.LogError(
-                            exCorreo,
-                            "HU8: error notificando el envío inicial de la solicitud {SolicitudId}.",
-                            solicitud.Id
-                        );
-                    }
-                }
-
-                // =================================================
                 // CORREO DEL FLUJO ANTERIOR
                 // =================================================
 
@@ -20069,6 +20040,35 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 await _context.SaveChangesAsync(ct);
 
                 await transaccion.CommitAsync(ct);
+
+                // =====================================================
+                // HU8 - NOTIFICAR NUEVA SOLICITUD A ADQUISICIONES CENTRAL
+                // =====================================================
+
+                if (usarHu8)
+                {
+                    try
+                    {
+                        var destinatariosHu8 =
+                            await ObtenerDestinatariosRevisionInicialHu8Async(
+                                solicitud.UsuarioSolicitanteId
+                            );
+
+                        await NotificarCorreoHu8SeguroAsync(
+                            solicitud.Id,
+                            destinatariosHu8,
+                            AdquisicionesFlujoHu8.EventoEnvioInicial
+                        );
+                    }
+                    catch (Exception exCorreo)
+                    {
+                        _logger.LogError(
+                            exCorreo,
+                            "HU8: error notificando la nueva solicitud {SolicitudId}.",
+                            solicitud.Id
+                        );
+                    }
+                }
 
                 // =================================================
                 // CORREO DEL FLUJO ANTERIOR
