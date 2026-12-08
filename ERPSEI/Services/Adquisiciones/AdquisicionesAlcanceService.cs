@@ -86,8 +86,11 @@ namespace ERPSEI.Services.Adquisiciones
 
             bool esAdministradorAdquisiciones =
                 rolesUsuario.Any(
-                    x => x.NormalizedName ==
-                        "ADMINISTRADOR ADQUISICIONES"
+                    x =>
+                        x.NormalizedName ==
+                            AdquisicionesFlujoHu8.RolAdministradorCentral ||
+                        x.NormalizedName ==
+                            AdquisicionesFlujoHu8.RolAdministradorAlternativo
                 );
 
             bool esUsuarioAdquisiciones =
@@ -281,7 +284,9 @@ namespace ERPSEI.Services.Adquisiciones
                     .AnyAsync(
                         x =>
                             x.SolicitudId == solicitudId &&
-                            x.UsuarioAprobadorId == usuarioId,
+                            x.UsuarioAprobadorId == usuarioId &&
+                            x.TipoAprobacion ==
+                                AdquisicionesFlujoHu8.TipoAprobacionGerente,
                         cancellationToken
                     );
 

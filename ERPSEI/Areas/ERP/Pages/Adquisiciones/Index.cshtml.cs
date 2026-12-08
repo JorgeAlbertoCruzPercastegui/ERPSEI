@@ -3749,8 +3749,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
              */
 
             if (
-                solicitud.EstatusId <
-                9
+                solicitud.EstatusId < 9 ||
+                solicitud.EstatusId > 17
             )
             {
                 return new JsonResult(
@@ -10046,6 +10046,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
                                 x.EsPrincipal,
 
+                                x.UsuarioCreadorId,
+
                                 x.Finalizada,
 
                                 x.FechaCreacion,
@@ -10136,11 +10138,109 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     .ToListAsync();
 
 
+
+            // =====================================================
+            // HU8 - CAPACIDADES ESPECÍFICAS DE COTIZACIONES
+            // =====================================================
+
+            bool usaHu8 =
+                AdquisicionesFlujoHu8.Aplica(solicitud);
+
+            bool esSolicitante =
+                solicitud.UsuarioSolicitanteId ==
+                    usuarioActual.Id;
+
+            bool puedeCrearCotizaciones =
+                await AutorizarCotizacionHu8Async(
+                    solicitud.Id,
+                    AdquisicionesOperacion.CrearDocumentacion
+                );
+
+            bool puedeGestionarAdministrativamente =
+                await AutorizarOperacionHu6Async(
+                    solicitud.Id,
+                    AdquisicionesOperacion.Gestionar
+                );
+
+            var permisosCotizaciones =
+                new Dictionary<int, object>();
+
+            foreach (var cotizacion in cotizaciones)
+            {
+                bool puedeEditarCotizacion =
+                    await AutorizarCotizacionHu8Async(
+                        solicitud.Id,
+                        AdquisicionesOperacion.Gestionar,
+                        cotizacion.Id
+                    );
+
+                bool puedeEliminarCotizacion =
+                    await AutorizarCotizacionHu8Async(
+                        solicitud.Id,
+                        AdquisicionesOperacion.EliminarDocumentacion,
+                        cotizacion.Id
+                    );
+
+                permisosCotizaciones[cotizacion.Id] =
+                    new
+                    {
+                        puedeEditar =
+                            puedeEditarCotizacion,
+
+                        puedeEliminar =
+                            puedeEliminarCotizacion
+                    };
+            }
+
             return new JsonResult(
                 new
                 {
-                    ok =
-                        true,
+                    ok = true,
+
+                    solicitudId =
+                        solicitud.Id,
+
+                    versionFlujo =
+                        solicitud.VersionFlujo,
+
+                    estatusId =
+                        solicitud.EstatusId,
+
+                    permisos =
+                        new
+                        {
+                            usaHu8,
+
+                            esSolicitante,
+
+                            puedeCrear =
+                                puedeCrearCotizaciones,
+
+                            puedeGestionar =
+                                puedeGestionarAdministrativamente,
+
+                            puedeIniciarCotizacion =
+                                usaHu8 &&
+                                puedeGestionarAdministrativamente &&
+                                solicitud.EstatusId == 8 &&
+                                solicitud.UsuarioAsignadoId ==
+                                    usuarioActual.Id &&
+                                cotizaciones.Count > 0,
+
+                            puedeSeleccionar =
+                                puedeGestionarAdministrativamente &&
+                                solicitud.EstatusId == 9,
+
+                            puedeFinalizar =
+                                puedeGestionarAdministrativamente &&
+                                solicitud.EstatusId == 9,
+
+                            puedeReabrir =
+                                puedeGestionarAdministrativamente &&
+                                solicitud.EstatusId == 10
+                        },
+
+                    permisosCotizaciones,
 
                     cotizaciones
                 }
@@ -11351,7 +11451,9 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
 
                 TempData["MensajeExito"] =
-                    "La solicitud se envió correctamente para aprobación.";
+                    FlujoHu8Habilitado
+                        ? "La solicitud fue enviada correctamente a Adquisiciones para su revisión inicial."
+                        : "La solicitud se envió correctamente para aprobación.";
 
                 TempData["LimpiarBorradorAdquisiciones"] = true;
 
@@ -11461,6 +11563,10 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 return Page();
             }
 
+            await using var transaccion =
+                await _context.Database
+                    .BeginTransactionAsync();
+
 
             AdqSolicitud? solicitud =
                 await _context.AdqSolicitudes
@@ -11495,15 +11601,27 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             }
 
 
-            if (
-                solicitud.EstatusId != 1 &&
-                solicitud.EstatusId != 2
-            )
+            // =====================================================
+            // HU6 / HU8 - VALIDAR EDICIÓN DE LA SOLICITUD
+            // =====================================================
+
+            bool puedeEditarPorEstado =
+                solicitud.VersionFlujo ==
+                    AdquisicionesFlujoHu8.VersionAnterior
+                    ? solicitud.EstatusId == 1 ||
+                      solicitud.EstatusId == 2
+                    : solicitud.VersionFlujo ==
+                          AdquisicionesFlujoHu8.VersionActual &&
+                      solicitud.EstatusId == 1;
+
+            if (!puedeEditarPorEstado)
             {
                 TempData["MensajeError"] =
-                    "La solicitud ya no puede modificarse porque ya fue aprobada por el gerente.";
+                    "La solicitud no puede modificarse durante su proceso de revisión o autorización.";
 
-                return RedirectToPage();
+                return RedirectToPage(
+                    new { openId = solicitud.Id }
+                );
             }
 
 
@@ -11512,11 +11630,6 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
             int estatusAnterior =
                 solicitud.EstatusId;
-
-
-            await using var transaccion =
-                await _context.Database
-                    .BeginTransactionAsync();
 
 
             try
@@ -11715,21 +11828,35 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
         // =========================================================
 
         public async Task<IActionResult>
-            OnPostEnviarBorradorAsync()
+    OnPostEnviarBorradorAsync()
         {
+            var ct = HttpContext.RequestAborted;
+
+            var alcance =
+                await _adquisicionesAlcanceService
+                    .ObtenerAlcanceAsync(
+                        User,
+                        ct
+                    );
 
             bool esAdministradorSistema =
-                (await _adquisicionesAlcanceService.ObtenerAlcanceAsync(User, HttpContext.RequestAborted)).EsAdministradorSistema;
+                alcance.EsAdministradorSistema;
 
             AppUser? usuarioActual =
                 await ObtenerUsuarioActualAsync();
 
-
             if (usuarioActual == null)
-            {
                 return Challenge();
-            }
 
+            if (!alcance.UsuarioValido)
+                return Forbid();
+
+            if (!await TienePermisoAbacAsync(
+                    usuarioActual,
+                    "Editar"))
+            {
+                return Forbid();
+            }
 
             if (!SolicitudEditarId.HasValue)
             {
@@ -11739,20 +11866,20 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 return RedirectToPage();
             }
 
-
-            // =========================================================
-            // VALIDACIÓN EXCLUSIVA DEL FORMULARIO DE SOLICITUD
-            // =========================================================
+            // =====================================================
+            // VALIDAR FORMULARIO
+            // =====================================================
 
             ModelState.Clear();
 
-
             NormalizarInput();
 
-            if (!await PuedeUsarAreaSolicitudHu6Async(usuarioActual, Input.AreaId))
+            if (!await PuedeUsarAreaSolicitudHu6Async(
+                    usuarioActual,
+                    Input.AreaId))
+            {
                 return Forbid();
-
-
+            }
 
             TryValidateModel(
                 Input,
@@ -11761,11 +11888,9 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
             ValidarTipoDocumentoSolicitud();
 
-
             ValidarDetalles();
 
             ValidarArchivos();
-
 
             if (!ModelState.IsValid)
             {
@@ -11776,117 +11901,160 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 return Page();
             }
 
-
-            AdqSolicitud? solicitud =
-                await _context.AdqSolicitudes
-
-                    .Include(
-                        x => x.Detalles
-                    )
-
-                    .Include(
-                        x => x.Adjuntos
-                    )
-
-                    .FirstOrDefaultAsync(
-                        x =>
-                            x.Id ==
-                                SolicitudEditarId.Value
-                            &&
-                            (
-                                esAdministradorSistema
-                                ||
-                                x.UsuarioSolicitanteId ==
-                                    usuarioActual.Id
-                            )
-                            &&
-                            !x.Eliminado
-                    );
-
-
-            if (solicitud == null)
-            {
-                return NotFound();
-            }
-
-
-            if (solicitud.EstatusId != 1)
-            {
-                TempData["MensajeError"] =
-                    "Solamente se pueden enviar solicitudes que se encuentren en borrador.";
-
-                return RedirectToPage();
-            }
-
-
-            Empleado? empleado;
-
-
-            if (esAdministradorSistema)
-            {
-                empleado =
-                    await _context.Empleados
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(
-                            x =>
-                                x.Id ==
-                                    solicitud.EmpleadoSolicitanteId
-                                &&
-                                x.Deshabilitado == 0
-                        );
-            }
-            else
-            {
-                empleado =
-                    await ObtenerEmpleadoActualAsync(
-                        usuarioActual
-                    );
-            }
-
-
-            if (empleado == null)
-            {
-                TempData["MensajeError"] =
-                    "No fue posible identificar al empleado solicitante.";
-
-                return RedirectToPage();
-            }
-
-
-            Empleado? jefe =
-                await ObtenerJefeAsync(
-                    empleado
-                );
-
-
-            if (
-                jefe == null ||
-                string.IsNullOrWhiteSpace(
-                    jefe.UserId
-                )
-            )
-            {
-                TempData["MensajeError"] =
-                    "No fue posible identificar al gerente responsable.";
-
-                return RedirectToPage();
-            }
-
-
-            DateTime ahora =
-                DateTime.Now;
-
+            // =====================================================
+            // TRANSACCIÓN
+            // =====================================================
 
             await using var transaccion =
                 await _context.Database
-                    .BeginTransactionAsync();
-
+                    .BeginTransactionAsync(
+                        IsolationLevel.Serializable,
+                        ct
+                    );
 
             try
             {
-                // =====================================================
+                AdqSolicitud? solicitud =
+                    await _context.AdqSolicitudes
+
+                        .Include(
+                            x => x.Detalles
+                        )
+
+                        .Include(
+                            x => x.Adjuntos
+                        )
+
+                        .FirstOrDefaultAsync(
+                            x =>
+                                x.Id ==
+                                    SolicitudEditarId.Value &&
+                                (
+                                    esAdministradorSistema ||
+                                    x.UsuarioSolicitanteId ==
+                                        usuarioActual.Id
+                                ) &&
+                                !x.Eliminado,
+                            ct
+                        );
+
+                if (solicitud == null)
+                    return NotFound();
+
+                if (solicitud.EstatusId !=
+                        AdquisicionesFlujoHu8.Borrador ||
+                    solicitud.FechaEnvio.HasValue)
+                {
+                    TempData["MensajeError"] =
+                        "Solamente se pueden enviar solicitudes que se encuentren en borrador y no hayan sido enviadas anteriormente.";
+
+                    return RedirectToPage();
+                }
+
+                if (solicitud.VersionFlujo !=
+                        AdquisicionesFlujoHu8.VersionAnterior &&
+                    solicitud.VersionFlujo !=
+                        AdquisicionesFlujoHu8.VersionActual)
+                {
+                    TempData["MensajeError"] =
+                        "La versión del flujo de la solicitud no es compatible.";
+
+                    return RedirectToPage();
+                }
+
+                // =================================================
+                // IDENTIFICAR AL SOLICITANTE ORIGINAL
+                // =================================================
+
+                Empleado? empleado;
+
+                if (esAdministradorSistema)
+                {
+                    empleado =
+                        await _context.Empleados
+                            .AsNoTracking()
+                            .FirstOrDefaultAsync(
+                                x =>
+                                    x.Id ==
+                                        solicitud.EmpleadoSolicitanteId &&
+                                    x.UserId ==
+                                        solicitud.UsuarioSolicitanteId &&
+                                    x.Deshabilitado == 0,
+                                ct
+                            );
+                }
+                else
+                {
+                    empleado =
+                        await ObtenerEmpleadoActualAsync(
+                            usuarioActual
+                        );
+                }
+
+                if (empleado == null ||
+                    empleado.UserId !=
+                        solicitud.UsuarioSolicitanteId)
+                {
+                    TempData["MensajeError"] =
+                        "No fue posible identificar al empleado solicitante.";
+
+                    return RedirectToPage();
+                }
+
+                Empleado? jefe =
+                    await ObtenerJefeAsync(
+                        empleado
+                    );
+
+                if (jefe == null ||
+                    string.IsNullOrWhiteSpace(
+                        jefe.UserId))
+                {
+                    TempData["MensajeError"] =
+                        "No fue posible identificar al gerente responsable.";
+
+                    return RedirectToPage();
+                }
+
+                // =================================================
+                // HU8 - DETERMINAR FLUJO DE ENVÍO
+                // =================================================
+
+                bool usarHu8 =
+                    FlujoHu8Habilitado ||
+                    solicitud.VersionFlujo ==
+                        AdquisicionesFlujoHu8.VersionActual;
+
+                if (usarHu8)
+                {
+                    var administradores =
+                        await ObtenerDestinatariosRevisionInicialHu8Async(
+                            solicitud.UsuarioSolicitanteId
+                        );
+
+                    if (administradores.Count == 0)
+                    {
+                        TempData["MensajeError"] =
+                            "No existe un administrador de Adquisiciones habilitado para revisar la solicitud.";
+
+                        return RedirectToPage();
+                    }
+
+                    if (jefe.UserId ==
+                        solicitud.UsuarioSolicitanteId)
+                    {
+                        TempData["MensajeError"] =
+                            "El solicitante no puede ser su propio jefe aprobador.";
+
+                        return RedirectToPage();
+                    }
+                }
+
+                DateTime ahora = DateTime.Now;
+
+                // =================================================
                 // ACTUALIZAR DATOS DEL BORRADOR
-                // =====================================================
+                // =================================================
 
                 solicitud.Titulo =
                     Input.Titulo;
@@ -11906,15 +12074,12 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 solicitud.FechaModificacion =
                     ahora;
 
-
-                // =====================================================
+                // =================================================
                 // ELIMINAR ADJUNTOS MARCADOS
-                // =====================================================
+                // =================================================
 
-                if (
-                    AdjuntosEliminarIds != null &&
-                    AdjuntosEliminarIds.Count > 0
-                )
+                if (AdjuntosEliminarIds != null &&
+                    AdjuntosEliminarIds.Count > 0)
                 {
                     foreach (
                         AdqAdjunto adjunto
@@ -11924,39 +12089,29 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                                 AdjuntosEliminarIds.Contains(
                                     x.Id
                                 )
-                        )
-                    )
+                        ))
                     {
-                        adjunto.Eliminado =
-                            true;
+                        adjunto.Eliminado = true;
                     }
                 }
 
-
-                // =====================================================
-                // ACTUALIZAR PRODUCTOS
-                // =====================================================
+                // =================================================
+                // ACTUALIZAR DETALLES
+                // =================================================
 
                 foreach (
                     AdqSolicitudDetalle detalle
                     in solicitud.Detalles.Where(
-                        x => !x.Eliminado
-                    )
-                )
+                        x => !x.Eliminado))
                 {
-                    detalle.Eliminado =
-                        true;
+                    detalle.Eliminado = true;
                 }
 
-
-                int orden =
-                    1;
-
+                int orden = 1;
 
                 foreach (
                     NuevaSolicitudDetalleInput item
-                    in Input.Detalles
-                )
+                    in Input.Detalles)
                 {
                     solicitud.Detalles.Add(
                         new AdqSolicitudDetalle
@@ -11964,28 +12119,23 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             ProductoServicio =
                                 item.ProductoServicio,
 
-                            Cantidad =
-                                item.Cantidad,
+                            Cantidad = item.Cantidad,
 
-                            Unidad =
-                                item.Unidad,
+                            Unidad = item.Unidad,
 
                             Descripcion =
                                 item.Descripcion,
 
-                            Orden =
-                                orden++,
+                            Orden = orden++,
 
-                            Eliminado =
-                                false
+                            Eliminado = false
                         }
                     );
                 }
 
-
-                // =====================================================
+                // =================================================
                 // AGREGAR ARCHIVOS NUEVOS
-                // =====================================================
+                // =================================================
 
                 await GuardarAdjuntosAsync(
                     solicitud,
@@ -11993,114 +12143,198 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     ahora
                 );
 
+                // =================================================
+                // HU8 - ENVÍO A ADQUISICIONES CENTRAL
+                // =================================================
 
-                // =====================================================
-                // ENVIAR AL GERENTE
-                // =====================================================
-
-                solicitud.EstatusId =
-                    2;
-
-                solicitud.FechaEnvio =
-                    ahora;
-
-
-                _context.AdqAprobaciones.Add(
-                    new AdqAprobacion
-                    {
-                        SolicitudId =
-                            solicitud.Id,
-
-                        TipoAprobacion =
-                            "GerenteArea",
-
-                        Orden =
-                            1,
-
-                        UsuarioAprobadorId =
-                            jefe.UserId,
-
-                        Estatus =
-                            "Pendiente",
-
-                        FechaCreacion =
-                            ahora
-                    }
-                );
-
-
-                _context.AdqHistorial.Add(
-                    new AdqHistorial
-                    {
-                        SolicitudId =
-                            solicitud.Id,
-
-                        UsuarioId =
-                            usuarioActual.Id,
-
-                        TipoEvento =
-                            "BORRADOR_ENVIADO",
-
-                        Descripcion =
-                            "El borrador fue actualizado y enviado para aprobación del gerente.",
-
-                        EstatusAnteriorId =
-                            1,
-
-                        EstatusNuevoId =
-                            2,
-
-                        FechaEvento =
-                            ahora,
-
-                        DireccionIp =
-                            ObtenerDireccionIp()
-                    }
-                );
-
-
-                await _context
-                    .SaveChangesAsync();
-
-
-                await transaccion
-                    .CommitAsync();
-
-                // =========================================================
-                // CORREO AL JEFE DIRECTO
-                // =========================================================
-
-                try
+                if (usarHu8)
                 {
-                    await _adquisicionesEmailService
-                        .NotificarSolicitudPendienteGerenteAsync(
-                            solicitud.Id,
-                            jefe.UserId!
-                        );
+                    solicitud.VersionFlujo =
+                        AdquisicionesFlujoHu8.VersionActual;
+
+                    solicitud.EstatusId =
+                        AdquisicionesFlujoHu8
+                            .PendienteRevisionInicial;
+
+                    solicitud.FechaEnvio = ahora;
+
+                    await RegistrarEnvioInicialHu8Async(
+                        solicitud,
+                        usuarioActual,
+                        ahora,
+                        AdquisicionesFlujoHu8.Borrador
+                    );
                 }
-                catch (Exception exCorreo)
+                else
                 {
-                    _logger.LogError(
-                        exCorreo,
-                        "El borrador {SolicitudId} fue enviado correctamente, pero no fue posible enviar el correo al jefe directo.",
-                        solicitud.Id
+                    // =============================================
+                    // FLUJO ANTERIOR
+                    // =============================================
+
+                    solicitud.EstatusId =
+                        AdquisicionesFlujoHu8
+                            .PendienteGerente;
+
+                    solicitud.FechaEnvio = ahora;
+
+                    _context.AdqAprobaciones.Add(
+                        new AdqAprobacion
+                        {
+                            SolicitudId = solicitud.Id,
+
+                            TipoAprobacion =
+                                "GerenteArea",
+
+                            Orden = 1,
+
+                            UsuarioAprobadorId =
+                                jefe.UserId,
+
+                            Estatus = "Pendiente",
+
+                            FechaCreacion = ahora
+                        }
+                    );
+
+                    _context.AdqHistorial.Add(
+                        new AdqHistorial
+                        {
+                            SolicitudId = solicitud.Id,
+
+                            UsuarioId = usuarioActual.Id,
+
+                            TipoEvento =
+                                "BORRADOR_ENVIADO",
+
+                            Descripcion =
+                                "El borrador fue actualizado y enviado para aprobación del gerente.",
+
+                            EstatusAnteriorId = 1,
+
+                            EstatusNuevoId = 2,
+
+                            FechaEvento = ahora,
+
+                            DireccionIp =
+                                ObtenerDireccionIp()
+                        }
                     );
                 }
 
+                await _context.SaveChangesAsync(ct);
+
+                await transaccion.CommitAsync(ct);
+
+                // =================================================
+                // HU8 - NOTIFICAR A ADQUISICIONES CENTRAL
+                // =================================================
+
+                if (usarHu8)
+                {
+                    try
+                    {
+                        var destinatariosHu8 =
+                            await ObtenerDestinatariosRevisionInicialHu8Async(
+                                solicitud.UsuarioSolicitanteId
+                            );
+
+                        await NotificarCorreoHu8SeguroAsync(
+                            solicitud.Id,
+                            destinatariosHu8,
+                            AdquisicionesFlujoHu8.EventoEnvioInicial
+                        );
+                    }
+                    catch (Exception exCorreo)
+                    {
+                        _logger.LogError(
+                            exCorreo,
+                            "HU8: error notificando el envío inicial de la solicitud {SolicitudId}.",
+                            solicitud.Id
+                        );
+                    }
+                }
+
+                // =================================================
+                // HU8 - NOTIFICAR A ADQUISICIONES CENTRAL
+                // =================================================
+
+                if (usarHu8)
+                {
+                    try
+                    {
+                        var destinatariosHu8 =
+                            await ObtenerDestinatariosRevisionInicialHu8Async(
+                                solicitud.UsuarioSolicitanteId
+                            );
+
+                        await NotificarCorreoHu8SeguroAsync(
+                            solicitud.Id,
+                            destinatariosHu8,
+                            AdquisicionesFlujoHu8.EventoEnvioInicial
+                        );
+                    }
+                    catch (Exception exCorreo)
+                    {
+                        _logger.LogError(
+                            exCorreo,
+                            "HU8: error notificando el envío inicial de la solicitud {SolicitudId}.",
+                            solicitud.Id
+                        );
+                    }
+                }
+
+                // =================================================
+                // CORREO DEL FLUJO ANTERIOR
+                // =================================================
+
+                if (!usarHu8)
+                {
+                    try
+                    {
+                        await _adquisicionesEmailService
+                            .NotificarSolicitudPendienteGerenteAsync(
+                                solicitud.Id,
+                                jefe.UserId!
+                            );
+                    }
+                    catch (Exception exCorreo)
+                    {
+                        _logger.LogError(
+                            exCorreo,
+                            "El borrador {SolicitudId} fue enviado correctamente, pero no fue posible enviar el correo al jefe directo.",
+                            solicitud.Id
+                        );
+                    }
+                }
 
                 TempData["MensajeExito"] =
-                    "La solicitud fue enviada correctamente para aprobación del gerente.";
+                    usarHu8
+                        ? "La solicitud fue enviada correctamente a Adquisiciones para su revisión inicial."
+                        : "La solicitud fue enviada correctamente para aprobación del gerente.";
 
-                TempData["LimpiarBorradorAdquisiciones"] = true;
+                TempData["LimpiarBorradorAdquisiciones"] =
+                    true;
 
+                return RedirectToPage();
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                await transaccion.RollbackAsync();
+
+                _logger.LogWarning(
+                    ex,
+                    "Conflicto de concurrencia al enviar el borrador {SolicitudId}.",
+                    SolicitudEditarId
+                );
+
+                TempData["MensajeError"] =
+                    "Otro usuario modificó el borrador. Actualiza la información antes de continuar.";
 
                 return RedirectToPage();
             }
             catch (Exception ex)
             {
-                await transaccion
-                    .RollbackAsync();
-
+                await transaccion.RollbackAsync();
 
                 _logger.LogError(
                     ex,
@@ -12108,10 +12342,10 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     SolicitudEditarId
                 );
 
-
                 TempData["MensajeError"] =
-                    "No fue posible enviar el borrador.";
-
+                    ex is InvalidOperationException
+                        ? ex.Message
+                        : "No fue posible enviar el borrador.";
 
                 return RedirectToPage();
             }
@@ -12131,6 +12365,21 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             if (usuarioActual == null)
             {
                 return Challenge();
+            }
+
+            // =====================================================
+            // HU8 - AUTORIZACIÓN DEL JEFE DIRECTO
+            // =====================================================
+
+            if (await EsSolicitudHu8Async(
+                    SolicitudDecisionId))
+            {
+                return await ProcesarDecisionGerenteHu8Async(
+                    usuarioActual,
+                    SolicitudDecisionId,
+                    ComentarioDecision,
+                    aprobar: true
+                );
             }
 
             bool esAdministradorSistema =
@@ -12384,6 +12633,21 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             if (usuarioActual == null)
             {
                 return Challenge();
+            }
+
+            // =====================================================
+            // HU8 - RECHAZO DEL JEFE DIRECTO
+            // =====================================================
+
+            if (await EsSolicitudHu8Async(
+                    SolicitudDecisionId))
+            {
+                return await ProcesarDecisionGerenteHu8Async(
+                    usuarioActual,
+                    SolicitudDecisionId,
+                    ComentarioDecision,
+                    aprobar: false
+                );
             }
 
 
@@ -12947,10 +13211,51 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             }
 
 
-            if (!await PuedeAsignarAgenteHu6Async(solicitud.AreaId, usuarioAsignado.Id))
+            // =====================================================
+            // HU6 / HU8 - VALIDAR AGENTE SEGÚN VERSIÓN DEL FLUJO
+            // =====================================================
+
+            bool agenteAutorizado;
+
+            if (solicitud.VersionFlujo ==
+                AdquisicionesFlujoHu8.VersionActual)
             {
-                TempData["MensajeError"] = "El agente no está autorizado para gestionar esta área.";
-                return RedirectToPage();
+                agenteAutorizado =
+                    usuarioAsignado.Id !=
+                        solicitud.UsuarioSolicitanteId
+                    &&
+                    await AdquisicionesFlujoHu8
+                        .EsAdministradorCentralAsync(
+                            _context,
+                            usuarioAsignado.Id,
+                            HttpContext.RequestAborted
+                        );
+            }
+            else if (solicitud.VersionFlujo ==
+                     AdquisicionesFlujoHu8.VersionAnterior)
+            {
+                agenteAutorizado =
+                    await PuedeAsignarAgenteHu6Async(
+                        solicitud.AreaId,
+                        usuarioAsignado.Id
+                    );
+            }
+            else
+            {
+                agenteAutorizado = false;
+            }
+
+            if (!agenteAutorizado)
+            {
+                TempData["MensajeError"] =
+                    "El agente seleccionado no está autorizado para gestionar esta solicitud.";
+
+                return RedirectToPage(
+                    new
+                    {
+                        openId = solicitud.Id
+                    }
+                );
             }
 
             if (solicitud.EstatusId != 5)
@@ -13077,8 +13382,13 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
         public async Task<IActionResult>
             OnPostGuardarCotizacionAsync()
         {
-            // HU #6: autorización de expediente antes de acceder al recurso.
-            if (!await AutorizarOperacionHu6Async(InputCotizacion.SolicitudId, AdquisicionesOperacion.CrearDocumentacion)) return Forbid();
+            // HU6 / HU8 - Autorización específica de cotizaciones.
+            if (!await AutorizarCotizacionHu8Async(
+                    InputCotizacion.SolicitudId,
+                    AdquisicionesOperacion.CrearDocumentacion))
+            {
+                return Forbid();
+            }
 
             AppUser? usuarioActual =
                 await ObtenerUsuarioActualAsync();
@@ -13261,6 +13571,13 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 );
             }
 
+            await using var transaccion =
+                await _context.Database
+                    .BeginTransactionAsync(
+                        System.Data.IsolationLevel.Serializable,
+                        HttpContext.RequestAborted
+                    );
+
 
             // =====================================================
             // CONSULTAR SOLICITUD
@@ -13291,40 +13608,51 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             // SOLAMENTE EL AGENTE ASIGNADO PUEDE COTIZAR
             // =====================================================
 
-            if (!(await ObtenerAccesoSolicitudHu6Async(solicitud.Id)).TieneAlcanceOperativo)
+            // =====================================================
+            // HU6 / HU8 - SEGURIDAD DE COTIZACIONES
+            // =====================================================
+
+            bool usaHu8 =
+                AdquisicionesFlujoHu8.Aplica(solicitud);
+
+            if (!await AutorizarCotizacionHu8Async(
+                    solicitud.Id,
+                    AdquisicionesOperacion.CrearDocumentacion))
+            {
+                return Forbid();
+            }
+
+            if (!usaHu8 &&
+                !(await ObtenerAccesoSolicitudHu6Async(
+                    solicitud.Id)).TieneAlcanceOperativo)
             {
                 TempData["MensajeError"] =
                     "La solicitud no se encuentra asignada a tu usuario.";
 
                 return RedirectToPage(
-                    new
-                    {
-                        openId =
-                            solicitud.Id
-                    }
+                    new { openId = solicitud.Id }
                 );
             }
 
-
             // =====================================================
-            // ESTADO PERMITIDO
+            // VALIDAR ESTADOS PERMITIDOS
             // =====================================================
 
-            if (
-                solicitud.EstatusId != 8
-                &&
-                solicitud.EstatusId != 9
-            )
+            bool estadoPermitido =
+                usaHu8
+                    ? EsEstadoCotizacionHu8(
+                        solicitud.EstatusId
+                    )
+                    : solicitud.EstatusId == 8 ||
+                      solicitud.EstatusId == 9;
+
+            if (!estadoPermitido)
             {
                 TempData["MensajeError"] =
                     "La solicitud no se encuentra disponible para cotización.";
 
                 return RedirectToPage(
-                    new
-                    {
-                        openId =
-                            solicitud.Id
-                    }
+                    new { openId = solicitud.Id }
                 );
             }
 
@@ -13435,11 +13763,6 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
             DateTime ahora =
                 DateTime.Now;
-
-
-            await using var transaccion =
-                await _context.Database
-                    .BeginTransactionAsync();
 
 
             try
@@ -13752,17 +14075,19 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     solicitud.EstatusId;
 
 
-                if (
-                    solicitud.EstatusId ==
-                    8
-                )
-                {
-                    solicitud.EstatusId =
-                        9;
+                // =====================================================
+                // HU8 - NO AVANZAR ETAPA POR COTIZACIONES DEL SOLICITANTE
+                // =====================================================
 
-                    solicitud.FechaModificacion =
-                        ahora;
+                if (solicitud.EstatusId == 8 &&
+                    await PuedeAvanzarEtapaCotizacionHu8Async(
+                        solicitud.Id,
+                        usuarioActual.Id))
+                {
+                    solicitud.EstatusId = 9;
                 }
+
+                solicitud.FechaModificacion = ahora;
 
 
                 // =================================================
@@ -13866,9 +14191,14 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 cotizacionEditarId
             );
 
-            if (!await AutorizarOperacionHu6Async(
-                solicitudAutorizacionHu6,
-                AdquisicionesOperacion.Gestionar))
+            // =====================================================
+            // HU6 / HU8 - AUTORIZACIÓN ESPECÍFICA DE COTIZACIONES
+            // =====================================================
+
+            if (!await AutorizarCotizacionHu8Async(
+                    solicitudAutorizacionHu6,
+                    AdquisicionesOperacion.Gestionar,
+                    cotizacionEditarId))
             {
                 return AccesoDenegadoHu6();
             }
@@ -14114,26 +14444,52 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             // SEGURIDAD
             // =====================================================
 
-            if (!(await ObtenerAccesoSolicitudHu6Async(solicitud.Id)).TieneAlcanceOperativo)
+            // =====================================================
+            // HU6 / HU8 - SEGURIDAD DE EDICIÓN DE COTIZACIONES
+            // =====================================================
+
+            bool usaHu8 =
+                AdquisicionesFlujoHu8.Aplica(solicitud);
+
+            // Validar autorización específica sobre la cotización.
+
+            if (!await AutorizarCotizacionHu8Async(
+                    solicitud.Id,
+                    AdquisicionesOperacion.Gestionar,
+                    cotizacion.Id))
             {
                 return Forbid();
             }
 
+            // Conservar el alcance operativo para solicitudes anteriores.
 
-            if (
-                solicitud.EstatusId !=
-                9
-            )
+            if (!usaHu8 &&
+                !(await ObtenerAccesoSolicitudHu6Async(
+                    solicitud.Id)).TieneAlcanceOperativo)
+            {
+                return Forbid();
+            }
+
+            // =====================================================
+            // HU6 / HU8 - VALIDAR ESTADO PERMITIDO
+            // =====================================================
+
+            bool estadoPermitido =
+                usaHu8
+                    ? EsEstadoCotizacionHu8(
+                        solicitud.EstatusId
+                    )
+                    : solicitud.EstatusId == 9;
+
+            if (!estadoPermitido)
             {
                 TempData["MensajeError"] =
-                    "La cotización solamente puede modificarse mientras la solicitud se encuentra En cotización.";
-
+                    "La cotización no puede modificarse durante la etapa actual de la solicitud.";
 
                 return RedirectToPage(
                     new
                     {
-                        openId =
-                            solicitud.Id
+                        openId = solicitud.Id
                     }
                 );
             }
@@ -14606,9 +14962,11 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         cotizacionIdHu6
                     );
 
-                if (!await AutorizarOperacionHu6Async(
-                    solicitudAutorizacionHu6,
-                    AdquisicionesOperacion.EliminarDocumentacion))
+                // HU6 / HU8 - Validar autorización para eliminar cotizaciones.
+                if (!await AutorizarCotizacionHu8Async(
+                        solicitudAutorizacionHu6,
+                        AdquisicionesOperacion.EliminarDocumentacion,
+                        cotizacionIdHu6))
                 {
                     return AccesoDenegadoHu6();
                 }
@@ -14706,6 +15064,16 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 };
             }
 
+            // =====================================================
+            // HU8 - PROTEGER CONSULTA Y ELIMINACIÓN CONCURRENTE
+            // =====================================================
+
+            await using var transaccion =
+                await _context.Database
+                    .BeginTransactionAsync(
+                        System.Data.IsolationLevel.Serializable,
+                        HttpContext.RequestAborted
+                    );
 
             // =====================================================
             // CONSULTAR COTIZACIONES
@@ -14833,44 +15201,79 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             // VALIDAR AGENTE ASIGNADO
             // =====================================================
 
-            if (!(await ObtenerAccesoSolicitudHu6Async(solicitud.Id)).TieneAlcanceOperativo)
+            // =====================================================
+            // HU6 / HU8 - VALIDAR ELIMINACIÓN DE COTIZACIONES
+            // =====================================================
+
+            bool usaHu8 =
+                AdquisicionesFlujoHu8.Aplica(solicitud);
+
+            foreach (var cotizacion in cotizaciones)
+            {
+                if (!await AutorizarCotizacionHu8Async(
+                        solicitud.Id,
+                        AdquisicionesOperacion
+                            .EliminarDocumentacion,
+                        cotizacion.Id))
+                {
+                    return new JsonResult(
+                        new
+                        {
+                            success = false,
+
+                            message =
+                                "No tienes autorización para eliminar una o más de las cotizaciones seleccionadas."
+                        })
+                    {
+                        StatusCode =
+                            StatusCodes.Status403Forbidden
+                    };
+                }
+            }
+
+            // =====================================================
+            // CONSERVAR SEGURIDAD DEL FLUJO ANTERIOR
+            // =====================================================
+
+            if (!usaHu8 &&
+                !(await ObtenerAccesoSolicitudHu6Async(
+                    solicitud.Id)).TieneAlcanceOperativo)
             {
                 return new JsonResult(
                     new
                     {
-                        success =
-                            false,
+                        success = false,
 
                         message =
-                            "Solamente el agente asignado puede eliminar cotizaciones de esta solicitud."
-                    }
-                )
+                            "No tienes alcance operativo sobre esta solicitud."
+                    })
                 {
                     StatusCode =
                         StatusCodes.Status403Forbidden
                 };
             }
 
-
             // =====================================================
-            // VALIDAR ESTATUS
+            // VALIDAR ESTADOS PERMITIDOS
             // =====================================================
 
-            if (
-                solicitud.EstatusId !=
-                9
-            )
+            bool estadoPermitido =
+                usaHu8
+                    ? EsEstadoCotizacionHu8(
+                        solicitud.EstatusId
+                    )
+                    : solicitud.EstatusId == 9;
+
+            if (!estadoPermitido)
             {
                 return new JsonResult(
                     new
                     {
-                        success =
-                            false,
+                        success = false,
 
                         message =
-                            "Las cotizaciones solamente pueden eliminarse mientras la solicitud se encuentre En cotización."
-                    }
-                )
+                            "Las cotizaciones no pueden eliminarse durante la etapa actual de autorización."
+                    })
                 {
                     StatusCode =
                         StatusCodes.Status400BadRequest
@@ -14880,11 +15283,6 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
             DateTime ahora =
                 DateTime.Now;
-
-
-            await using var transaccion =
-                await _context.Database
-                    .BeginTransactionAsync();
 
 
             try
@@ -19394,59 +19792,85 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             AppUser usuarioActual,
             bool enviar)
         {
+            var ct = HttpContext.RequestAborted;
+
             await using var transaccion =
                 await _context.Database
                     .BeginTransactionAsync(
-                        IsolationLevel.Serializable
+                        IsolationLevel.Serializable,
+                        ct
                     );
 
-
-            string? usuarioJefeNotificarId =
-                null;
-
+            string? usuarioJefeNotificarId = null;
 
             try
             {
-                DateTime ahora =
-                    DateTime.Now;
-
+                DateTime ahora = DateTime.Now;
 
                 Empleado? empleado =
                     await ObtenerEmpleadoActualAsync(
                         usuarioActual
                     );
 
+                // =================================================
+                // HU8 - DETERMINAR VERSIÓN DEL FLUJO
+                // =================================================
+
+                bool usarHu8 =
+                    enviar && FlujoHu8Habilitado;
 
                 int estatusInicialId =
-                    enviar
-                        ? 2
-                        : 1;
+                    !enviar
+                        ? AdquisicionesFlujoHu8.Borrador
+                        : usarHu8
+                            ? AdquisicionesFlujoHu8
+                                .PendienteRevisionInicial
+                            : AdquisicionesFlujoHu8
+                                .PendienteGerente;
 
+                if (enviar && empleado == null)
+                {
+                    throw new InvalidOperationException(
+                        "No se encontró el empleado solicitante."
+                    );
+                }
+
+                if (usarHu8)
+                {
+                    var administradores =
+                        await ObtenerDestinatariosRevisionInicialHu8Async(
+                            usuarioActual.Id
+                        );
+
+                    if (administradores.Count == 0)
+                    {
+                        throw new InvalidOperationException(
+                            "No existe un administrador de Adquisiciones habilitado para revisar la solicitud."
+                        );
+                    }
+                }
 
                 string folioTemporal =
                     "TMP-" +
                     Guid.NewGuid()
                         .ToString("N")
-                        .Substring(
-                            0,
-                            20
-                        );
+                        .Substring(0, 20);
 
+                // =================================================
+                // CREAR SOLICITUD
+                // =================================================
 
                 AdqSolicitud solicitud =
                     new()
                     {
-                        Folio =
-                            folioTemporal,
+                        Folio = folioTemporal,
 
-                        Titulo =
-                            Input.Titulo,
+                        Titulo = Input.Titulo,
 
                         TipoDocumentoSolicitud =
                             Input.TipoDocumentoSolicitud,
 
-                        FechaSolicitud =
-                            ahora,
+                        FechaSolicitud = ahora,
 
                         UsuarioSolicitanteId =
                             usuarioActual.Id,
@@ -19454,34 +19878,35 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         EmpleadoSolicitanteId =
                             empleado?.Id,
 
-                        AreaId =
-                            Input.AreaId,
+                        AreaId = Input.AreaId,
 
-                        Descripcion =
-                            Input.Descripcion,
+                        Descripcion = Input.Descripcion,
 
                         Justificacion =
                             Input.Justificacion,
 
-                        EstatusId =
-                            estatusInicialId,
+                        EstatusId = estatusInicialId,
 
-                        FechaCreacion =
-                            ahora,
+                        VersionFlujo =
+                            usarHu8
+                                ? AdquisicionesFlujoHu8
+                                    .VersionActual
+                                : AdquisicionesFlujoHu8
+                                    .VersionAnterior,
+
+                        FechaCreacion = ahora,
 
                         FechaEnvio =
-                            enviar
-                                ? ahora
-                                : null,
+                            enviar ? ahora : null,
 
-                        Eliminado =
-                            false
+                        Eliminado = false
                     };
 
+                // =================================================
+                // DETALLES DE LA SOLICITUD
+                // =================================================
 
-                int orden =
-                    1;
-
+                int orden = 1;
 
                 foreach (
                     NuevaSolicitudDetalleInput item
@@ -19493,178 +19918,166 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             ProductoServicio =
                                 item.ProductoServicio,
 
-                            Cantidad =
-                                item.Cantidad,
+                            Cantidad = item.Cantidad,
 
-                            Unidad =
-                                item.Unidad,
+                            Unidad = item.Unidad,
 
                             Descripcion =
                                 item.Descripcion,
 
-                            Orden =
-                                orden++,
+                            Orden = orden++,
 
-                            Eliminado =
-                                false
+                            Eliminado = false
                         }
                     );
                 }
-
 
                 _context.AdqSolicitudes.Add(
                     solicitud
                 );
 
-
-                /*
-                 * Primero obtenemos el ID identity.
-                 */
-                await _context
-                    .SaveChangesAsync();
-
+                // Obtener el ID de la solicitud.
+                await _context.SaveChangesAsync(ct);
 
                 solicitud.Folio =
                     $"ADQ-{ahora.Year}-{solicitud.Id:D6}";
 
+                // =================================================
+                // ARCHIVOS ADJUNTOS
+                // =================================================
 
-                /*
-                 * Guarda todos los archivos enviados.
-                 */
                 await GuardarAdjuntosAsync(
                     solicitud,
                     usuarioActual,
                     ahora
                 );
 
+                // =================================================
+                // HU8 - ENVIAR A ADQUISICIONES CENTRAL
+                // =================================================
 
-                _context.AdqHistorial.Add(
-                    new AdqHistorial
-                    {
-                        SolicitudId =
-                            solicitud.Id,
-
-                        UsuarioId =
-                            usuarioActual.Id,
-
-                        TipoEvento =
-                            enviar
-                                ? "SOLICITUD_ENVIADA"
-                                : "BORRADOR_CREADO",
-
-                        Descripcion =
-                            enviar
-                                ? "La solicitud fue creada y enviada para aprobación del gerente."
-                                : "La solicitud fue creada como borrador.",
-
-                        EstatusAnteriorId =
-                            null,
-
-                        EstatusNuevoId =
-                            estatusInicialId,
-
-                        FechaEvento =
-                            ahora,
-
-                        DireccionIp =
-                            ObtenerDireccionIp()
-                    }
-                );
-
-
-                if (enviar)
+                if (usarHu8)
                 {
-                    if (empleado == null)
-                    {
-                        throw new InvalidOperationException(
-                            "No se encontró el empleado solicitante."
-                        );
-                    }
-
-
-                    Empleado? jefe =
-                        await ObtenerJefeAsync(
-                            empleado
-                        );
-
-
-                    if (
-                        jefe == null ||
-                        string.IsNullOrWhiteSpace(
-                            jefe.UserId
-                        )
-                    )
-                    {
-                        throw new InvalidOperationException(
-                            "No fue posible identificar al jefe aprobador."
-                        );
-                    }
-
-                    usuarioJefeNotificarId = jefe.UserId;
-
-                    // =====================================================
-                    // NOTIFICAR AL JEFE DIRECTO
-                    // =====================================================
-
-                    await CrearNotificacionAdquisicionesAsync(
-                        new[]
-                        {
-                        jefe.UserId
-                        },
-
-                        "Solicitud pendiente de aprobación",
-
-                        $"La solicitud {solicitud.Folio} - {solicitud.Titulo} requiere tu aprobación como jefe directo.",
-
-                        $"/ERP/Adquisiciones?openId={solicitud.Id}",
-
-                        usuarioActual.Id
-                    );
-
-
-                    _context.AdqAprobaciones.Add(
-                        new AdqAprobacion
-                        {
-                            SolicitudId =
-                                solicitud.Id,
-
-                            TipoAprobacion =
-                                "GerenteArea",
-
-                            Orden =
-                                1,
-
-                            UsuarioAprobadorId =
-                                jefe.UserId,
-
-                            Estatus =
-                                "Pendiente",
-
-                            FechaCreacion =
-                                ahora
-                        }
+                    await RegistrarEnvioInicialHu8Async(
+                        solicitud,
+                        usuarioActual,
+                        ahora,
+                        estatusAnterior: null
                     );
                 }
+                else
+                {
+                    // =============================================
+                    // HISTORIAL DEL FLUJO ANTERIOR O BORRADOR
+                    // =============================================
 
+                    _context.AdqHistorial.Add(
+                        new AdqHistorial
+                        {
+                            SolicitudId = solicitud.Id,
 
-                await _context
-                    .SaveChangesAsync();
+                            UsuarioId = usuarioActual.Id,
 
+                            TipoEvento =
+                                enviar
+                                    ? "SOLICITUD_ENVIADA"
+                                    : "BORRADOR_CREADO",
 
-                await transaccion
-                    .CommitAsync();
+                            Descripcion =
+                                enviar
+                                    ? "La solicitud fue creada y enviada para aprobación del gerente."
+                                    : "La solicitud fue creada como borrador.",
 
-                // =========================================================
-                // CORREO AL JEFE DIRECTO
-                // =========================================================
+                            EstatusAnteriorId = null,
 
-                if (
-                    enviar
-                    &&
+                            EstatusNuevoId =
+                                estatusInicialId,
+
+                            FechaEvento = ahora,
+
+                            DireccionIp =
+                                ObtenerDireccionIp()
+                        }
+                    );
+
+                    // =============================================
+                    // FLUJO ANTERIOR - APROBACIÓN DEL GERENTE
+                    // =============================================
+
+                    if (enviar)
+                    {
+                        if (empleado == null)
+                        {
+                            throw new InvalidOperationException(
+                                "No se encontró el empleado solicitante."
+                            );
+                        }
+
+                        Empleado? jefe =
+                            await ObtenerJefeAsync(
+                                empleado
+                            );
+
+                        if (jefe == null ||
+                            string.IsNullOrWhiteSpace(
+                                jefe.UserId))
+                        {
+                            throw new InvalidOperationException(
+                                "No fue posible identificar al jefe aprobador."
+                            );
+                        }
+
+                        usuarioJefeNotificarId =
+                            jefe.UserId;
+
+                        await CrearNotificacionAdquisicionesAsync(
+                            new[]
+                            {
+                        jefe.UserId
+                            },
+
+                            "Solicitud pendiente de aprobación",
+
+                            $"La solicitud {solicitud.Folio} - {solicitud.Titulo} requiere tu aprobación como jefe directo.",
+
+                            $"/ERP/Adquisiciones?openId={solicitud.Id}",
+
+                            usuarioActual.Id
+                        );
+
+                        _context.AdqAprobaciones.Add(
+                            new AdqAprobacion
+                            {
+                                SolicitudId = solicitud.Id,
+
+                                TipoAprobacion =
+                                    "GerenteArea",
+
+                                Orden = 1,
+
+                                UsuarioAprobadorId =
+                                    jefe.UserId,
+
+                                Estatus = "Pendiente",
+
+                                FechaCreacion = ahora
+                            }
+                        );
+                    }
+                }
+
+                await _context.SaveChangesAsync(ct);
+
+                await transaccion.CommitAsync(ct);
+
+                // =================================================
+                // CORREO DEL FLUJO ANTERIOR
+                // =================================================
+
+                if (!usarHu8 &&
+                    enviar &&
                     !string.IsNullOrWhiteSpace(
-                        usuarioJefeNotificarId
-                    )
-                )
+                        usuarioJefeNotificarId))
                 {
                     try
                     {
@@ -19686,8 +20099,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             }
             catch
             {
-                await transaccion
-                    .RollbackAsync();
+                await transaccion.RollbackAsync();
 
                 throw;
             }
@@ -23135,6 +23547,21 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             int[] areasAutorizadas =
                 AreasAutorizadasAdquisiciones.ToArray();
 
+            // =====================================================
+            // HU8 - VALIDAR ADMINISTRACIÓN CENTRAL
+            // =====================================================
+
+            bool esAdministradorCentralHu8 =
+                await AdquisicionesFlujoHu8
+                    .EsAdministradorCentralAsync(
+                        _context,
+                        _alcanceAdquisiciones.UsuarioId,
+                        HttpContext.RequestAborted
+                    );
+
+            string usuarioActualId =
+                _alcanceAdquisiciones.UsuarioId;
+
             if (!alcanceGlobal &&
                 areasAutorizadas.Length == 0)
             {
@@ -23166,15 +23593,38 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         !solicitud.Eliminado
                         &&
                         (
-                            alcanceGlobal ||
-                            areasAutorizadas.Contains(
-                                solicitud.AreaId
+                            // HU6 - Conservar alcance anterior.
+
+                            (
+                                solicitud.VersionFlujo == 0
+                                &&
+                                (
+                                    alcanceGlobal ||
+                                    areasAutorizadas.Contains(
+                                        solicitud.AreaId
+                                    )
+                                )
+                                &&
+                                (
+                                    solicitud.EstatusId == 3 ||
+                                    solicitud.EstatusId == 5
+                                )
                             )
-                        )
-                        &&
-                        (
-                            solicitud.EstatusId == 3 ||
-                            solicitud.EstatusId == 5
+
+                            ||
+
+                            // HU8 - Gestión exclusivamente central.
+
+                            (
+                                solicitud.VersionFlujo == 8
+                                &&
+                                esAdministradorCentralHu8
+                                &&
+                                solicitud.UsuarioSolicitanteId !=
+                                    usuarioActualId
+                                &&
+                                solicitud.EstatusId == 5
+                            )
                         )
 
                     orderby
@@ -23368,6 +23818,12 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
             await CargarAreasAsync();
             await CargarBandejasCentralesHu6Async();
+
+            // HU8 - BANDEJA CENTRAL DE REVISIONES
+            await CargarBandejaHu8Async(
+                usuarioActual.Id
+            );
+
             PuedeAutoAutorizarHu6 = EsGestorAdquisicionesArea && AbacPuedeEditar &&
                 await _context.AdqPermisosUsuarios.AsNoTracking().AnyAsync(p => p.UsuarioId == usuarioActual.Id && p.PuedeAutoAutorizarSolicitud);
 
@@ -23533,6 +23989,18 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             bool puedeVerComoCreador =
                 alcanceGlobal;
 
+            // =====================================================
+            // HU8 - CONTROL DE ÓRDENES OPERATIVAS
+            // =====================================================
+
+            bool esAdministradorCentralHu8 =
+                await AdquisicionesFlujoHu8
+                    .EsAdministradorCentralAsync(
+                        _context,
+                        usuarioActual.Id,
+                        HttpContext.RequestAborted
+                    );
+
             OrdenesAsignadas =
                 await (
                     from solicitud
@@ -23569,11 +24037,24 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         !solicitud.Eliminado
                         &&
                         (
+                            solicitud.VersionFlujo == 0
+                            ||
+                            (
+                                solicitud.VersionFlujo == 8
+                                &&
+                                esAdministradorCentralHu8
+                                &&
+                                solicitud.UsuarioSolicitanteId !=
+                                    usuarioActual.Id
+                            )
+                        )
+                        &&
+                        (
                             // =================================================
                             // GESTOR DEL ÁREA AUTORIZADA
                             // =================================================
 
-                            ((alcanceGlobal || (esGestorArea && areasAutorizadas.Contains(solicitud.AreaId))) && solicitud.EstatusId >= 8)
+                            ((alcanceGlobal || (esGestorArea && areasAutorizadas.Contains(solicitud.AreaId))) && (solicitud.EstatusId >= 8 && solicitud.EstatusId <= 17))
 
                             ||
 
@@ -23585,7 +24066,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                                 solicitud.UsuarioAsignadoId ==
                                     usuarioActual.Id
                                 &&
-                                solicitud.EstatusId >= 8
+                                (solicitud.EstatusId >= 8 && solicitud.EstatusId <= 17)
                                 &&
                                 _context.AdqAsignaciones.Any(
                                     asignacion =>
@@ -23888,11 +24369,24 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
                     where
                         (
-                            esAdministradorSistema
-                            ||
-                            aprobacion.UsuarioAprobadorId ==
-                                usuarioActual.Id
+                        (
+                            solicitud.VersionFlujo == 0 &&
+                            (
+                                esAdministradorSistema ||
+                                aprobacion.UsuarioAprobadorId ==
+                                    usuarioActual.Id
+                            )
                         )
+                        ||
+                        (
+                            solicitud.VersionFlujo == 8 &&
+                            aprobacion.UsuarioAprobadorId ==
+                                usuarioActual.Id &&
+                            solicitud.UsuarioSolicitanteId !=
+                                usuarioActual.Id &&
+                            aprobacion.Orden == 2
+                        )
+                    )
                         &&
                         aprobacion.TipoAprobacion ==
                             "GerenteArea"
@@ -23951,11 +24445,99 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
         // =========================================================
 
         // HU #6 - Alcance administrativo: una asignación aislada no otorga facultades de revisión ni asignación.
-        private async Task<bool> TieneAlcanceAdministrativoSolicitudHu6Async(int solicitudId)
+        private async Task<bool>
+    TieneAlcanceAdministrativoSolicitudHu6Async(
+        int solicitudId)
         {
-            var acceso = await ObtenerAccesoSolicitudHu6Async(solicitudId);
-            return acceso.UsuarioValido && acceso.SolicitudExiste &&
-                   (acceso.TieneAlcanceGlobal || acceso.TieneAlcanceArea);
+            var ct = HttpContext.RequestAborted;
+
+            var acceso =
+                await ObtenerAccesoSolicitudHu6Async(
+                    solicitudId
+                );
+
+            if (!acceso.UsuarioValido ||
+                !acceso.SolicitudExiste)
+            {
+                return false;
+            }
+
+            var solicitud =
+                await _context.AdqSolicitudes
+                    .AsNoTracking()
+                    .Where(
+                        x =>
+                            x.Id == solicitudId &&
+                            !x.Eliminado
+                    )
+                    .Select(
+                        x => new
+                        {
+                            x.VersionFlujo,
+                            x.EstatusId,
+                            x.UsuarioSolicitanteId
+                        }
+                    )
+                    .SingleOrDefaultAsync(ct);
+
+            if (solicitud == null)
+            {
+                return false;
+            }
+
+            // =====================================================
+            // HU6 - CONSERVAR ALCANCE ADMINISTRATIVO ANTERIOR
+            // =====================================================
+
+            if (solicitud.VersionFlujo ==
+                AdquisicionesFlujoHu8.VersionAnterior)
+            {
+                return acceso.TieneAlcanceGlobal ||
+                       acceso.TieneAlcanceArea;
+            }
+
+            // =====================================================
+            // HU8 - CONTROL CENTRAL DE ADQUISICIONES
+            // =====================================================
+
+            if (solicitud.VersionFlujo !=
+                AdquisicionesFlujoHu8.VersionActual)
+            {
+                return false;
+            }
+
+            var usuario =
+                await ObtenerUsuarioActualAsync();
+
+            if (usuario == null)
+            {
+                return false;
+            }
+
+            if (solicitud.UsuarioSolicitanteId ==
+                usuario.Id)
+            {
+                return false;
+            }
+
+            // Las nuevas revisiones solamente pueden procesarse
+            // mediante los handlers específicos de HU8.
+
+            if (solicitud.EstatusId != 5 &&
+                (
+                    solicitud.EstatusId < 8 ||
+                    solicitud.EstatusId > 17
+                ))
+            {
+                return false;
+            }
+
+            return await AdquisicionesFlujoHu8
+                .EsAdministradorCentralAsync(
+                    _context,
+                    usuario.Id,
+                    ct
+                );
         }
 
         private async Task<bool> PuedeAsignarAgenteHu6Async(int areaId, string usuarioId)
@@ -23975,9 +24557,11 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
         }
 
         private async Task<bool> AutorizarOperacionHu6Async(
-            int solicitudId,
-            AdquisicionesOperacion operacion)
+    int solicitudId,
+    AdquisicionesOperacion operacion)
         {
+            var ct = HttpContext.RequestAborted;
+
             if (solicitudId <= 0)
             {
                 return false;
@@ -23987,6 +24571,166 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 await ObtenerAccesoSolicitudHu6Async(
                     solicitudId
                 );
+
+            if (!acceso.UsuarioValido ||
+                !acceso.SolicitudExiste)
+            {
+                return false;
+            }
+
+            // =====================================================
+            // IDENTIFICAR SOLICITUD Y VERSIÓN DEL FLUJO
+            // =====================================================
+
+            var solicitud =
+                await _context.AdqSolicitudes
+                    .AsNoTracking()
+                    .Where(
+                        x =>
+                            x.Id == solicitudId &&
+                            !x.Eliminado
+                    )
+                    .Select(
+                        x => new
+                        {
+                            x.Id,
+                            x.VersionFlujo,
+                            x.EstatusId,
+                            x.UsuarioSolicitanteId
+                        }
+                    )
+                    .SingleOrDefaultAsync(ct);
+
+            if (solicitud == null)
+            {
+                return false;
+            }
+
+            // =====================================================
+            // HU6 - CONSERVAR COMPORTAMIENTO ORIGINAL
+            // =====================================================
+
+            if (solicitud.VersionFlujo ==
+                AdquisicionesFlujoHu8.VersionAnterior)
+            {
+                return AdquisicionesAutorizacion.Autorizar(
+                    acceso,
+                    operacion
+                );
+            }
+
+            // =====================================================
+            // BLOQUEAR VERSIONES DESCONOCIDAS
+            // =====================================================
+
+            if (solicitud.VersionFlujo !=
+                AdquisicionesFlujoHu8.VersionActual)
+            {
+                return false;
+            }
+
+            var usuario =
+                await ObtenerUsuarioActualAsync();
+
+            if (usuario == null)
+            {
+                return false;
+            }
+
+            bool esSolicitante =
+                solicitud.UsuarioSolicitanteId ==
+                    usuario.Id;
+
+            bool esAdministradorCentral =
+                await AdquisicionesFlujoHu8
+                    .EsAdministradorCentralAsync(
+                        _context,
+                        usuario.Id,
+                        ct
+                    );
+
+            // =====================================================
+            // HU8 - PROTEGER OPERACIONES ADMINISTRATIVAS
+            // =====================================================
+
+            if (operacion ==
+                AdquisicionesOperacion.Gestionar)
+            {
+                // El solicitante no puede gestionar
+                // administrativamente su propia solicitud.
+
+                if (esSolicitante ||
+                    !esAdministradorCentral)
+                {
+                    return false;
+                }
+
+                // Las operaciones administrativas generales
+                // solamente se permiten después de completar
+                // ambas revisiones de Adquisiciones.
+
+                bool etapaOperativa =
+                    solicitud.EstatusId == 5 ||
+                    (
+                        solicitud.EstatusId >= 8 &&
+                        solicitud.EstatusId <= 17
+                    );
+
+                if (!etapaOperativa)
+                {
+                    return false;
+                }
+
+                return AdquisicionesAutorizacion.Autorizar(
+                    acceso,
+                    operacion
+                );
+            }
+
+            // =====================================================
+            // HU8 - PROTEGER VISIBILIDAD DURANTE REVISIONES
+            // =====================================================
+
+            bool etapaRevision =
+                solicitud.EstatusId ==
+                    AdquisicionesFlujoHu8.PendienteRevisionInicial ||
+                solicitud.EstatusId ==
+                    AdquisicionesFlujoHu8.PendienteGerente ||
+                solicitud.EstatusId ==
+                    AdquisicionesFlujoHu8.PendienteValidacionFinal;
+
+            if (etapaRevision)
+            {
+                bool esJefeAsignado =
+                    solicitud.EstatusId ==
+                        AdquisicionesFlujoHu8.PendienteGerente &&
+                    await _context.AdqAprobaciones
+                        .AsNoTracking()
+                        .AnyAsync(
+                            x =>
+                                x.SolicitudId ==
+                                    solicitud.Id &&
+                                x.UsuarioAprobadorId ==
+                                    usuario.Id &&
+                                x.TipoAprobacion ==
+                                    AdquisicionesFlujoHu8
+                                        .TipoAprobacionGerente &&
+                                x.Orden == 2 &&
+                                x.Estatus == "Pendiente",
+                            ct
+                        );
+
+                if (!esSolicitante &&
+                    !esAdministradorCentral &&
+                    !esJefeAsignado)
+                {
+                    return false;
+                }
+            }
+
+            // =====================================================
+            // CONSERVAR LAS DEMÁS REGLAS ABAC
+            // =====================================================
 
             return AdquisicionesAutorizacion.Autorizar(
                 acceso,
@@ -24093,7 +24837,11 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     x =>
                         x.EstatusId == 2 ||
                         x.EstatusId == 3 ||
-                        x.EstatusId == 4
+                        x.EstatusId == 4 ||
+                        x.EstatusId ==
+                            AdquisicionesFlujoHu8.PendienteRevisionInicial ||
+                        x.EstatusId ==
+                            AdquisicionesFlujoHu8.PendienteValidacionFinal
                 );
 
 

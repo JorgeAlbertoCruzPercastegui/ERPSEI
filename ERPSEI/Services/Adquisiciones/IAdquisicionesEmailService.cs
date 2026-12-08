@@ -10,5 +10,12 @@ namespace ERPSEI.Services.Adquisiciones
         Task NotificarSolicitudPendienteGerenteAsync(int solicitudId, string usuarioGerenteId);
         Task NotificarSolicitudAprobadaPorGerenteAsync(int solicitudId, string nombreGerente);
         Task NotificarPagoCentralHu6Async(int solicitudPagoId, string usuarioDestinoId);
+
+        Task NotificarRevisionHu8Async(
+            int solicitudId,
+            string usuarioDestinoId,
+            string tipoEvento,
+            string? comentario = null
+        );
     }
 }

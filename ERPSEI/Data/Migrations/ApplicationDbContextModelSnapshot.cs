@@ -1344,6 +1344,24 @@ namespace ERPSEI.Data.Migrations
                             Descripcion = "Proceso de adquisición finalizado.",
                             Nombre = "Finalizada",
                             Orden = 17
+                        },
+                        new
+                        {
+                            Id = 18,
+                            Activo = true,
+                            Codigo = "PENDIENTE_REVISION_INICIAL",
+                            Descripcion = "Solicitud recibida por Adquisiciones central, pendiente de revisión y envío al jefe directo.",
+                            Nombre = "Pendiente de revisión inicial de Adquisiciones",
+                            Orden = 18
+                        },
+                        new
+                        {
+                            Id = 19,
+                            Activo = true,
+                            Codigo = "PENDIENTE_VALIDACION_FINAL",
+                            Descripcion = "Solicitud aprobada por el jefe directo, pendiente de validación final de Adquisiciones central.",
+                            Nombre = "Pendiente de validación final de Adquisiciones",
+                            Orden = 19
                         });
                 });
 
@@ -1786,6 +1804,7 @@ namespace ERPSEI.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<int>("EstatusId")
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<DateTime>("FechaCreacion")
@@ -1833,6 +1852,11 @@ namespace ERPSEI.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("VersionFlujo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.HasKey("Id");
 
@@ -3115,63 +3139,63 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 1,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7891),
+                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(556),
                             Nombre = "Manuales"
                         },
                         new
                         {
                             Id = 2,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7915),
+                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(576),
                             Nombre = "Procedimientos"
                         },
                         new
                         {
                             Id = 3,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7919),
+                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(578),
                             Nombre = "Políticas"
                         },
                         new
                         {
                             Id = 4,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7920),
+                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(579),
                             Nombre = "Reglamentos"
                         },
                         new
                         {
                             Id = 5,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7922),
+                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(580),
                             Nombre = "Formatos"
                         },
                         new
                         {
                             Id = 6,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7923),
+                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(581),
                             Nombre = "Diagramas"
                         },
                         new
                         {
                             Id = 7,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7924),
+                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(581),
                             Nombre = "Referencias Normativas"
                         },
                         new
                         {
                             Id = 9,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7926),
+                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(582),
                             Nombre = "Manuales de Capacitación"
                         },
                         new
                         {
                             Id = 10,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 3, 12, 37, 16, 444, DateTimeKind.Local).AddTicks(7927),
+                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(583),
                             Nombre = "Otros"
                         });
                 });

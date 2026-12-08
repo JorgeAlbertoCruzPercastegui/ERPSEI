@@ -529,6 +529,11 @@ document.addEventListener(
                 "btnFinalizarCotizacionAdq"
             );
 
+            const btnIniciarCotizacionHu8Adq =
+        document.getElementById(
+            "btnIniciarCotizacionHu8Adq"
+        );
+
 
         const seccionCapturaProveedorAdq =
             document.getElementById(
@@ -9172,22 +9177,263 @@ document.addEventListener(
             }
         );
 
-        // =========================================================
-        // CONSULTAR COTIZACIONES REGISTRADAS
-        // =========================================================
+            // =========================================================
+            // HU8 - PERMISOS ESPECÍFICOS POR SOLICITUD Y COTIZACIÓN
+            // =========================================================
 
-        async function obtenerCotizacionesSolicitudAdq(
-            solicitudId
-        ) {
+            const permisosCotizacionesHu8Adq = new Map();
+
+            function obtenerPermisosCotizacionesHu8Adq(
+                solicitudId
+            ) {
+                return permisosCotizacionesHu8Adq.get(
+                    Number(solicitudId)
+                ) ?? null;
+            }
+
+            function obtenerPermisosCotizacionActualHu8Adq() {
+
+                const solicitudId = Number(
+                    solicitudCotizacionActualAdq?.id ?? 0
+                );
+
+                return obtenerPermisosCotizacionesHu8Adq(
+                    solicitudId
+                );
+            }
+
+            function puedeAdministrarCotizacionesHu8Adq(
+                operacion
+            ) {
+                const datos =
+                    obtenerPermisosCotizacionActualHu8Adq();
+
+                if (!datos) {
+                    return false;
+                }
+
+                // Conservar interfaz anterior para V0.
+                if (datos.versionFlujo === 0) {
+
+                    return tienePermisoAbacAdq(
+                        "puedeEditar"
+                    );
+                }
+
+                if (datos.versionFlujo !== 8) {
+                    return false;
+                }
+
+                return datos.permisos?.[operacion] === true;
+            }
+
+            function puedeModificarCotizacionHu8Adq(
+                cotizacionId,
+                operacion
+            ) {
+                const datos =
+                    obtenerPermisosCotizacionActualHu8Adq();
+
+                if (!datos) {
+                    return false;
+                }
+
+                if (datos.versionFlujo === 0) {
+
+                    return tienePermisoAbacAdq(
+                        operacion
+                    );
+                }
+
+                if (datos.versionFlujo !== 8) {
+                    return false;
+                }
+
+                const permisos =
+                    datos.permisosCotizaciones?.[
+                    String(cotizacionId)
+                    ];
+
+                return permisos?.[operacion] === true;
+            }
+
+    // =========================================================
+    // HU8 - INICIAR PROCESO DE COTIZACIÓN
+    // =========================================================
+
+    btnIniciarCotizacionHu8Adq?.addEventListener(
+        "click",
+        async function() {
+
+            const solicitudId = Number(
+                solicitudCotizacionActualAdq?.id ?? 0
+            );
+
+            const permisos =
+                obtenerPermisosCotizacionActualHu8Adq();
+
+            if (
+                solicitudId <= 0 ||
+                permisos?.versionFlujo !== 8 ||
+                permisos?.estatusId !== 8 ||
+                permisos?.permisos?.puedeIniciarCotizacion !== true
+            ) {
+                return;
+            }
+
+            const token =
+                document.querySelector(
+                    'input[name="__RequestVerificationToken"]'
+                )?.value;
+
+            if (!token) {
+
+                console.error(
+                    "No se encontró el token de seguridad."
+                );
+
+                return;
+            }
+
+            const confirmado =
+                window.confirm(
+                    "¿Deseas iniciar el proceso utilizando las cotizaciones existentes?"
+                );
+
+            if (!confirmado) {
+                return;
+            }
+
+            btnIniciarCotizacionHu8Adq.disabled =
+                true;
+
+            const contenidoOriginal =
+                btnIniciarCotizacionHu8Adq.innerHTML;
+
+            btnIniciarCotizacionHu8Adq.innerHTML =
+                '<span class="spinner-border spinner-border-sm me-1"></span> Iniciando...';
+
+            let operacionCompletada = false;
+
+            try {
+
+                const datos =
+                    new FormData();
+
+                datos.append(
+                    "__RequestVerificationToken",
+                    token
+                );
+
+                datos.append(
+                    "solicitudId",
+                    String(solicitudId)
+                );
+
+                const respuesta =
+                    await fetch(
+                        "?handler=IniciarCotizacionHu8",
+                        {
+                            method: "POST",
+
+                            body: datos,
+
+                            headers: {
+                                "X-Requested-With":
+                                    "XMLHttpRequest"
+                            }
+                        }
+                    );
+
+                const resultado =
+                    await respuesta.json();
+
+                if (
+                    !respuesta.ok ||
+                    resultado.success !== true
+                ) {
+
+                    throw new Error(
+                        resultado.message ??
+                        "No fue posible iniciar la cotización."
+                    );
+                }
+
+                operacionCompletada = true;
+
+                // Invalidar permisos anteriores.
+
+                permisosCotizacionesHu8Adq.delete(
+                    solicitudId
+                );
+
+                // Recargar la pantalla para sincronizar
+                // estado, bandejas y permisos.
+
+                const url =
+                    new URL(window.location.href);
+
+                url.searchParams.delete(
+                    "handler"
+                );
+
+                url.searchParams.delete(
+                    "openId"
+                );
+
+                url.searchParams.set(
+                    "openCotizacionId",
+                    String(solicitudId)
+                );
+
+                window.location.href =
+                    url.toString();
+
+            }
+            catch (error) {
+
+                console.error(
+                    "HU8 - Error al iniciar cotización:",
+                    error
+                );
+
+                window.alert(
+                    error.message ??
+                    "No fue posible iniciar la cotización."
+                );
+
+            }
+            finally {
+
+                btnIniciarCotizacionHu8Adq.innerHTML =
+                    contenidoOriginal;
+
+                if (!operacionCompletada) {
+
+                    btnIniciarCotizacionHu8Adq.disabled =
+                        false;
+                }
+            }
+        }
+    );
+
+async function obtenerCotizacionesSolicitudAdq(
+    solicitudId
+) {
+            const id =
+                Number(solicitudId);
+
+            // Invalidar permisos anteriores antes de consultar.
+
+            permisosCotizacionesHu8Adq.delete(id);
 
             const response =
                 await fetch(
-                    `?handler=CotizacionesSolicitud&id=${encodeURIComponent(
-                        solicitudId
-                    )}`,
+                    `?handler=CotizacionesSolicitud&id=${encodeURIComponent(id)}`,
                     {
-                        method:
-                            "GET",
+                        method: "GET",
+
+                        cache: "no-store",
 
                         headers:
                         {
@@ -9197,7 +9443,6 @@ document.addEventListener(
                     }
                 );
 
-
             if (!response.ok) {
 
                 throw new Error(
@@ -9205,10 +9450,35 @@ document.addEventListener(
                 );
             }
 
-
             const resultado =
                 await response.json();
 
+            // =====================================================
+            // HU8 - REGISTRAR PERMISOS DEVUELTOS POR EL BACKEND
+            // =====================================================
+
+            permisosCotizacionesHu8Adq.set(
+                id,
+                {
+                    versionFlujo:
+                        Number(
+                            resultado.versionFlujo ?? -1
+                        ),
+
+                    estatusId:
+                        Number(
+                            resultado.estatusId ?? 0
+                        ),
+
+                    permisos:
+                        resultado.permisos ?? {},
+
+                    permisosCotizaciones:
+                        resultado.permisosCotizaciones ?? {}
+                }
+            );
+
+            // Conservar el contrato original de la función.
 
             return Array.isArray(
                 resultado.cotizaciones
@@ -10688,6 +10958,31 @@ document.addEventListener(
             cotizaciones
         ) {
 
+                                // =====================================================
+                                // HU8 - INICIAR PROCESO DE COTIZACIÓN
+                                // =====================================================
+
+                                if (btnIniciarCotizacionHu8Adq) {
+
+                                    const datosHu8 =
+                                        obtenerPermisosCotizacionActualHu8Adq();
+
+                                    const puedeIniciar =
+                                        datosHu8?.versionFlujo === 8 &&
+                                        datosHu8?.estatusId === 8 &&
+                                        datosHu8?.permisos?.puedeIniciarCotizacion === true &&
+                                        Array.isArray(cotizaciones) &&
+                                        cotizaciones.length > 0;
+
+                                    btnIniciarCotizacionHu8Adq.classList.toggle(
+                                        "d-none",
+                                        !puedeIniciar
+                                    );
+
+                                    btnIniciarCotizacionHu8Adq.disabled =
+                                        !puedeIniciar;
+                                }
+
             if (
                 !seccionCotizacionesRegistradasAdq
                 ||
@@ -10875,70 +11170,68 @@ document.addEventListener(
                 cotizacionesSeleccionadas.length;
 
 
-            // =====================================================
-            // BOTÓN SOLICITUD DE PAGO
-            // =====================================================
 
-            if (
-                btnFinalizarCotizacionAdq
-            ) {
+                                // =====================================================
+                                // HU8 - CONTROL DE FINALIZACIÓN Y SOLICITUD DE PAGO
+                                // =====================================================
 
-                /*
-                 * El botón siempre permanece visible.
-                 *
-                 * Solamente se habilita cuando existe
-                 * exactamente una cotización seleccionada.
-                 */
+                                if (
+                                    btnFinalizarCotizacionAdq
+                                ) {
+                                    const puedeFinalizar =
+                                        puedeAdministrarCotizacionesHu8Adq(
+                                            "puedeFinalizar"
+                                        );
 
-                btnFinalizarCotizacionAdq
-                    .classList
-                    .remove(
-                        "d-none"
-                    );
+                                    btnFinalizarCotizacionAdq
+                                        .classList
+                                        .toggle(
+                                            "d-none",
+                                            !puedeFinalizar
+                                        );
 
+                                    btnFinalizarCotizacionAdq.disabled =
+                                        !puedeFinalizar ||
+                                        totalSeleccionadas !== 1;
 
-                btnFinalizarCotizacionAdq.disabled =
-                    totalSeleccionadas !==
-                    1;
+                                    btnFinalizarCotizacionAdq
+                                        .classList
+                                        .toggle(
+                                            "disabled",
+                                            btnFinalizarCotizacionAdq.disabled
+                                        );
 
+                                    if (!puedeFinalizar) {
 
-                if (
-                    totalSeleccionadas ===
-                    1
-                ) {
+                                        btnFinalizarCotizacionAdq.title =
+                                            "Esta acción requiere autorización administrativa de Adquisiciones.";
+                                    }
+                                    else if (
+                                        totalSeleccionadas === 1
+                                    ) {
+                                        btnFinalizarCotizacionAdq.title =
+                                            "Preparar Solicitud de Pago";
+                                    }
+                                    else {
 
-                    btnFinalizarCotizacionAdq
-                        .classList
-                        .remove(
-                            "disabled"
-                        );
+                                        btnFinalizarCotizacionAdq.title =
+                                            totalSeleccionadas === 0
+                                                ? "Selecciona una cotización para continuar."
+                                                : "Solo puedes seleccionar una cotización.";
+                                    }
 
+                                    aplicarBloqueoPermisoAdq(
+                                        btnFinalizarCotizacionAdq,
+                                        "puedeEditar",
+                                        "Opción bloqueada. No cuentas con el permiso de Editar correspondiente."
+                                    );
 
-                    btnFinalizarCotizacionAdq.title =
-                        "Preparar Solicitud de Pago";
-                }
-                else {
+                                    if (!puedeFinalizar) {
 
-                    btnFinalizarCotizacionAdq
-                        .classList
-                        .add(
-                            "disabled"
-                        );
-
-
-                    btnFinalizarCotizacionAdq.title =
-                        totalSeleccionadas ===
-                            0
-                            ? "Selecciona una cotización para continuar."
-                            : "Solo puedes seleccionar una cotización.";
-                }
-
-                aplicarBloqueoPermisoAdq(
-                    btnFinalizarCotizacionAdq,
-                    "puedeEditar",
-                    "Opción bloqueada. No cuentas con el permiso de Editar correspondiente."
-                );
-            }
+                                        btnFinalizarCotizacionAdq.disabled =
+                                            true;
+                                    }
+                                }
 
 
             // =====================================================
@@ -11206,8 +11499,12 @@ document.addEventListener(
                     // =================================================
 
                     const botonSeleccion =
-                        esSeleccionada
-                            ? `
+                        !puedeAdministrarCotizacionesHu8Adq(
+                            "puedeSeleccionar"
+                        )
+                            ? ""
+                            : esSeleccionada
+                                ? `
                         <button type="button"
                                 class="btn btn-sm btn-success adq-btn-selected"
                                 disabled>
@@ -11250,14 +11547,28 @@ document.addEventListener(
                     <div class="adq-quote-card-selector">
 
                         <input type="checkbox"
-                               class="form-check-input checkboxCotizacionAdq"
-                               value="${cotizacionId}"
-                               data-cotizacion-id="${cotizacionId}"
-                               aria-label="Seleccionar cotización de ${escapeAttributeAdq(
-                        cotizacion.nombreProveedor
-                        ??
-                        "Proveedor"
-                    )}" />
+                       class="form-check-input checkboxCotizacionAdq"
+                       value="${cotizacionId}"
+                       data-cotizacion-id="${cotizacionId}"
+
+                       ${
+                           !puedeModificarCotizacionHu8Adq(
+                               cotizacionId,
+                               "puedeEditar"
+                           ) &&
+                           !puedeModificarCotizacionHu8Adq(
+                               cotizacionId,
+                               "puedeEliminar"
+                           )
+                               ? "disabled"
+                               : ""
+                       }
+
+                       aria-label="Seleccionar cotización de ${escapeAttributeAdq(
+                           cotizacion.nombreProveedor
+                           ??
+                           "Proveedor"
+                       )}" />
 
                     </div>
 
@@ -11558,61 +11869,92 @@ document.addEventListener(
         // ACTUALIZAR ACCIONES DE COTIZACIONES
         // =========================================================
 
-        function actualizarAccionesCotizacionesAdq() {
+            function actualizarAccionesCotizacionesAdq() {
 
-            const seleccionadas =
-                obtenerCotizacionesMarcadasAdq();
+                const seleccionadas =
+                    obtenerCotizacionesMarcadasAdq();
 
+                const total =
+                    seleccionadas.length;
 
-            const total =
-                seleccionadas.length;
+                // =====================================================
+                // CONTADOR DE COTIZACIONES SELECCIONADAS
+                // =====================================================
 
+                if (
+                    contadorSeleccionCotizacionesAdq
+                ) {
+                    contadorSeleccionCotizacionesAdq.textContent =
+                        total === 1
+                            ? "1 seleccionada"
+                            : `${total} seleccionadas`;
+                }
 
-            if (
-                contadorSeleccionCotizacionesAdq
-            ) {
+                // =====================================================
+                // HU8 - PERMISO DE EDICIÓN
+                // =====================================================
 
-                contadorSeleccionCotizacionesAdq.textContent =
-                    total ===
-                        1
-                        ? "1 seleccionada"
-                        : `${total} seleccionadas`;
-            }
+                if (
+                    btnEditarCotizacionSeleccionadaAdq
+                ) {
+                    const puedeEditar =
+                        total === 1 &&
+                        puedeModificarCotizacionHu8Adq(
+                            seleccionadas[0],
+                            "puedeEditar"
+                        );
 
+                    btnEditarCotizacionSeleccionadaAdq.disabled =
+                        !puedeEditar;
 
-            if (
-                btnEditarCotizacionSeleccionadaAdq
-            ) {
+                    aplicarBloqueoPermisoAdq(
+                        btnEditarCotizacionSeleccionadaAdq,
+                        "puedeEditar",
+                        "Opción bloqueada. No cuentas con el permiso de Editar correspondiente."
+                    );
 
-                btnEditarCotizacionSeleccionadaAdq.disabled =
-                    total ===
-                    0;
+                    if (!puedeEditar) {
 
+                        btnEditarCotizacionSeleccionadaAdq.disabled =
+                            true;
+                    }
+                }
 
-                aplicarBloqueoPermisoAdq(
-                    btnEditarCotizacionSeleccionadaAdq,
-                    "puedeEditar",
-                    "Opción bloqueada. No cuentas con el permiso de Editar correspondiente."
-                );
-            }
+                // =====================================================
+                // HU8 - PERMISO DE ELIMINACIÓN
+                // =====================================================
 
+                if (
+                    btnEliminarCotizacionesSeleccionadasAdq
+                ) {
+                    const puedeEliminar =
+                        total > 0 &&
+                        seleccionadas.every(
+                            function(cotizacionId) {
 
-            if (
-                btnEliminarCotizacionesSeleccionadasAdq
-            ) {
+                                return puedeModificarCotizacionHu8Adq(
+                                    cotizacionId,
+                                    "puedeEliminar"
+                                );
+                            }
+                        );
 
-                btnEliminarCotizacionesSeleccionadasAdq.disabled =
-                    total ===
-                    0;
+                    btnEliminarCotizacionesSeleccionadasAdq.disabled =
+                        !puedeEliminar;
 
+                    aplicarBloqueoPermisoAdq(
+                        btnEliminarCotizacionesSeleccionadasAdq,
+                        "puedeEliminar",
+                        "Opción bloqueada. No cuentas con el permiso de Eliminar correspondiente."
+                    );
 
-                aplicarBloqueoPermisoAdq(
-                    btnEliminarCotizacionesSeleccionadasAdq,
-                    "puedeEliminar",
-                    "Opción bloqueada. No cuentas con el permiso de Eliminar correspondiente."
-                );
-            }
-        }
+                    if (!puedeEliminar) {
+
+                        btnEliminarCotizacionesSeleccionadasAdq.disabled =
+                            true;
+                    }
+                }
+                    }
 
 
         // =========================================================
@@ -12961,6 +13303,21 @@ document.addEventListener(
                     return;
                 }
 
+                                // HU8 - Validar selección administrativa.
+
+                                if (
+                                    !puedeAdministrarCotizacionesHu8Adq(
+                                        "puedeSeleccionar"
+                                    )
+                                ) {
+                                    mostrarAdvertenciaAdq(
+                                        "Acción no permitida",
+                                        "No tienes autorización para seleccionar el proveedor de esta solicitud."
+                                    );
+
+                                    return;
+                                }
+
                 if (
                     !tienePermisoAbacAdq(
                         "puedeEditar"
@@ -13142,6 +13499,21 @@ document.addEventListener(
             ?.addEventListener(
                 "click",
                 async function() {
+
+                    // HU8 - Validar finalización administrativa.
+
+                    if (
+                        !puedeAdministrarCotizacionesHu8Adq(
+                            "puedeFinalizar"
+                        )
+                    ) {
+                        mostrarAdvertenciaAdq(
+                            "Acción no permitida",
+                            "Esta solicitud no permite generar una solicitud de pago con tus permisos actuales."
+                        );
+
+                        return;
+                    }
 
                     if (
                         !tienePermisoAbacAdq(
@@ -13890,6 +14262,34 @@ document.addEventListener(
 
                     solicitudCotizacionActualAdq =
                         solicitud;
+
+                                // =====================================================
+                                // HU8 - VALIDAR ACCESO AL MODAL DE COTIZACIONES
+                                // =====================================================
+
+                                const datosPermisosHu8 =
+                                    obtenerPermisosCotizacionesHu8Adq(
+                                        solicitudId
+                                    );
+
+                                if (!datosPermisosHu8) {
+
+                                    throw new Error(
+                                        "No fue posible validar los permisos de cotización."
+                                    );
+                                }
+
+                                if (
+                                    datosPermisosHu8.versionFlujo !== 0 &&
+                                    (
+                                        datosPermisosHu8.versionFlujo !== 8 ||
+                                        datosPermisosHu8.permisos?.puedeCrear !== true
+                                    )
+                                ) {
+                                    throw new Error(
+                                        "No tienes autorización para registrar cotizaciones en la etapa actual de esta solicitud."
+                                    );
+                                }
 
 
                     if (
@@ -19792,54 +20192,280 @@ document.addEventListener(
         // ASIGNAR AGENTE
         // =========================================================
 
-        document.addEventListener(
-            "click",
-            function(
-                event
-            ) {
+    // =========================================================
+    // HU6 / HU8 - ASIGNAR AGENTE DE COMPRAS
+    // =========================================================
 
-                const boton =
-                    event.target.closest(
-                        ".btnAsignarAdquisiciones"
-                    );
+    const selectorAgenteHu8Adq =
+        document.getElementById(
+            "usuarioAsignadoHu8Adq"
+        );
 
+    const modalAsignacionHu8Adq =
+        document.getElementById(
+            "modalAsignarAdquisiciones"
+        );
 
-                if (!boton) {
-                    return;
-                }
+    const opcionesOriginalesHu6Adq =
+        selectorAgenteHu8Adq
+            ? Array.from(
+                selectorAgenteHu8Adq.options
+            ).map(opcion => opcion.cloneNode(true))
+            : [];
 
+    let secuenciaCargaAgentesHu8Adq = 0;
 
-                document.getElementById(
-                    "SolicitudAsignarAdqId"
-                ).value =
-                    boton.dataset.id;
+    // =========================================================
+    // ABRIR MODAL DE ASIGNACIÓN
+    // =========================================================
 
+    document.addEventListener(
+        "click",
+        function(event) {
 
-                const selectorAgenteHu6 = document.querySelector(
-                    '#modalAsignarAdquisiciones select[name="UsuarioAsignadoAdqId"]'
+            const boton =
+                event.target.closest(
+                    ".btnAsignarAdquisiciones"
                 );
-                if (selectorAgenteHu6) {
-                    const candidatos = Array.from(selectorAgenteHu6.options).filter(o => o.value && !o.disabled);
-                    selectorAgenteHu6.value = candidatos.length === 1 ? candidatos[0].value : "";
-                }
 
-                document.getElementById(
-                    "folioAsignarAdq"
-                ).textContent =
-                    boton.dataset.folio ??
-                    "";
+            if (!boton) {
+                return;
+            }
 
+            document.getElementById(
+                "SolicitudAsignarAdqId"
+            ).value =
+                boton.dataset.id;
+
+            document.getElementById(
+                "folioAsignarAdq"
+            ).textContent =
+                boton.dataset.folio ?? "";
+
+            if (modalAsignacionHu8Adq) {
 
                 bootstrap.Modal
                     .getOrCreateInstance(
-                        document.getElementById(
-                            "modalAsignarAdquisiciones"
-                        )
+                        modalAsignacionHu8Adq
                     )
                     .show();
+            }
+        }
+    );
 
+    // =========================================================
+    // HU8 - CATÁLOGO DINÁMICO DE AGENTES DE COMPRAS
+    // =========================================================
+
+    if (
+        selectorAgenteHu8Adq &&
+        modalAsignacionHu8Adq
+    ) {
+
+        modalAsignacionHu8Adq.addEventListener(
+            "show.bs.modal",
+            async function() {
+
+                const secuencia =
+                    ++secuenciaCargaAgentesHu8Adq;
+
+                const solicitudId = Number(
+                    document.getElementById(
+                        "SolicitudAsignarAdqId"
+                    )?.value ?? 0
+                );
+
+                const formulario =
+                    selectorAgenteHu8Adq.closest("form");
+
+                const botonGuardar =
+                    formulario?.querySelector(
+                        'button[type="submit"]'
+                    );
+
+                selectorAgenteHu8Adq.disabled = true;
+
+                if (botonGuardar) {
+                    botonGuardar.disabled = true;
+                }
+
+                selectorAgenteHu8Adq.replaceChildren(
+                    new Option("Cargando agentes...", "")
+                );
+
+                try {
+
+                    if (solicitudId <= 0) {
+
+                        throw new Error(
+                            "No se identificó la solicitud."
+                        );
+                    }
+
+                    const respuesta = await fetch(
+                        `/ERP/Adquisiciones?handler=AgentesAsignacionHu8&solicitudId=${encodeURIComponent(solicitudId)}`,
+                        {
+                            method: "GET",
+
+                            cache: "no-store",
+
+                            headers: {
+                                "X-Requested-With":
+                                    "XMLHttpRequest"
+                            }
+                        }
+                    );
+
+                    if (!respuesta.ok) {
+
+                        throw new Error(
+                            "No fue posible consultar los agentes autorizados."
+                        );
+                    }
+
+                    const datos =
+                        await respuesta.json();
+
+                    // Evitar aplicar respuestas de una
+                    // solicitud abierta anteriormente.
+
+                    if (
+                        secuencia !==
+                        secuenciaCargaAgentesHu8Adq
+                    ) {
+                        return;
+                    }
+
+                    // =============================================
+                    // HU6 - CONSERVAR CATÁLOGO ORIGINAL
+                    // =============================================
+
+                    if (
+                        datos.versionFlujo === 0 &&
+                        datos.usarCatalogoAnterior === true
+                    ) {
+
+                        selectorAgenteHu8Adq.replaceChildren(
+                            ...opcionesOriginalesHu6Adq.map(
+                                opcion =>
+                                    opcion.cloneNode(true)
+                            )
+                        );
+
+                        // Conservar selección automática HU6.
+
+                        const candidatos =
+                            Array.from(
+                                selectorAgenteHu8Adq.options
+                            ).filter(
+                                opcion =>
+                                    opcion.value &&
+                                    !opcion.disabled
+                            );
+
+                        selectorAgenteHu8Adq.value =
+                            candidatos.length === 1
+                                ? candidatos[0].value
+                                : "";
+                    }
+
+                    // =============================================
+                    // HU8 - ADMINISTRADORES CENTRALES
+                    // =============================================
+
+                    else if (
+                        datos.versionFlujo === 8 &&
+                        Array.isArray(datos.agentes)
+                    ) {
+
+                        selectorAgenteHu8Adq.replaceChildren(
+                            new Option("Selecciona...", "")
+                        );
+
+                        datos.agentes.forEach(agente => {
+
+                            const texto =
+                                agente.correo
+                                    ? `${agente.nombre} (${agente.correo})`
+                                    : agente.nombre;
+
+                            selectorAgenteHu8Adq.add(
+                                new Option(
+                                    texto,
+                                    agente.id
+                                )
+                            );
+                        });
+
+                        selectorAgenteHu8Adq.value = "";
+                    }
+
+                    else {
+
+                        throw new Error(
+                            "No se pudo identificar el catálogo autorizado."
+                        );
+                    }
+
+                    const agentesDisponibles =
+                        Array.from(
+                            selectorAgenteHu8Adq.options
+                        ).filter(
+                            opcion =>
+                                opcion.value &&
+                                !opcion.disabled
+                        );
+
+                    selectorAgenteHu8Adq.disabled =
+                        agentesDisponibles.length === 0;
+
+                    if (botonGuardar) {
+
+                        botonGuardar.disabled =
+                            selectorAgenteHu8Adq.disabled ||
+                            !tienePermisoAbacAdq("puedeEditar");
+                    }
+
+                }
+                catch (error) {
+
+                    if (
+                        secuencia !==
+                        secuenciaCargaAgentesHu8Adq
+                    ) {
+                        return;
+                    }
+
+                    console.error(
+                        "HU8 - Error cargando agentes:",
+                        error
+                    );
+
+                    selectorAgenteHu8Adq.replaceChildren(
+                        new Option(
+                            "No hay agentes disponibles",
+                            ""
+                        )
+                    );
+
+                    selectorAgenteHu8Adq.disabled = true;
+
+                    if (botonGuardar) {
+
+                        botonGuardar.disabled = true;
+                    }
+                }
             }
         );
+
+        modalAsignacionHu8Adq.addEventListener(
+            "hidden.bs.modal",
+            function() {
+
+                ++secuenciaCargaAgentesHu8Adq;
+            }
+        );
+    }
 
         // =========================================================
         // ENVIAR MENSAJE DEL CHAT

@@ -1,0 +1,499 @@
+﻿@model ERPSEI.Areas.ERP.Pages.Adquisiciones.IndexModel
+
+@if (Model.PuedeVerBandejaHu8)
+{
+    <section class="adq-panel mt-4 mb-4"
+             id="revisionCentralHu8">
+
+        <!-- ENCABEZADO -->
+
+        <div class="adq-panel-header">
+
+            <div>
+
+                <span class="adq-panel-kicker">
+                    Gestión central de Adquisiciones
+                </span>
+
+                <h2>
+                    <i class="bi bi-clipboard-check me-2"></i>
+                    Revisión y validación de solicitudes
+                </h2>
+
+                <p>
+                    Revisión inicial de solicitudes y validación
+                    posterior a la autorización del jefe directo.
+                </p>
+
+            </div>
+
+        </div>
+
+        <div class="p-3 p-md-4">
+
+            <!-- INDICADORES -->
+
+            <div class="row g-3 mb-4">
+
+                <div class="col-md-6">
+
+                    <div class="card border h-100">
+
+                        <div class="card-body">
+
+                            <div class="d-flex align-items-center gap-3">
+
+                                <div class="text-primary fs-2">
+
+                                    <i class="bi bi-clipboard-list"></i>
+
+                                </div>
+
+                                <div>
+
+                                    <div class="small text-muted">
+                                        Pendientes de revisión inicial
+                                    </div>
+
+                                    <div class="fs-3 fw-bold">
+
+                                        @Model.TotalRevisionInicialHu8
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div class="col-md-6">
+
+                    <div class="card border h-100">
+
+                        <div class="card-body">
+
+                            <div class="d-flex align-items-center gap-3">
+
+                                <div class="text-success fs-2">
+
+                                    <i class="bi bi-shield-check"></i>
+
+                                </div>
+
+                                <div>
+
+                                    <div class="small text-muted">
+                                        Pendientes de validación final
+                                    </div>
+
+                                    <div class="fs-3 fw-bold">
+
+                                        @Model.TotalValidacionFinalHu8
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- FILTROS -->
+
+            <form method="get"
+                  asp-area="ERP"
+                  asp-page="/Adquisiciones/Index"
+                  asp-fragment="revisionCentralHu8"
+                  class="row g-3 align-items-end mb-4">
+
+                <input type="hidden"
+                       name="PaginaRevisionHu8"
+                       value="1" />
+
+                <div class="col-lg-5">
+
+                    <label class="form-label"
+                           for="buscarRevisionHu8">
+                        Buscar solicitud
+                    </label>
+
+                    <input type="search"
+                           class="form-control"
+                           id="buscarRevisionHu8"
+                           asp-for="BuscarRevisionHu8"
+                           maxlength="100"
+                           placeholder="Folio, título o área"
+                           autocomplete="off" />
+
+                </div>
+
+                <div class="col-lg-4">
+
+                    <label class="form-label"
+                           for="filtroEtapaHu8">
+                        Etapa de revisión
+                    </label>
+
+                    <select class="form-select"
+                            id="filtroEtapaHu8"
+                            asp-for="FiltroEtapaHu8">
+
+                        <option value="0">
+                            Todas las etapas
+                        </option>
+
+                        <option value="18">
+                            Revisión inicial
+                        </option>
+
+                        <option value="19">
+                            Validación final
+                        </option>
+
+                    </select>
+
+                </div>
+
+                <div class="col-lg-3">
+
+                    <div class="d-flex gap-2">
+
+                        <button type="submit"
+                                class="btn btn-primary flex-grow-1">
+
+                            <i class="bi bi-search me-1"></i>
+                            Buscar
+
+                        </button>
+
+                        <a asp-area="ERP"
+                               asp-page="/Adquisiciones/Index"
+                               asp-fragment="revisionCentralHu8"
+                               class="btn btn-outline-secondary"
+                               title="Limpiar filtros">
+
+                            <i class="bi bi-arrow-clockwise"></i>
+
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </form>
+
+            <!-- SOLICITUDES -->
+            @if (Model.SolicitudesRevisionHu8.Count == 0)
+            {
+                <div class="text-center text-muted py-5">
+
+                    <i class="bi bi-inbox fs-1 d-block mb-3"></i>
+
+                    <div class="fw-semibold">
+                        No hay solicitudes pendientes de revisión.
+                    </div>
+
+                    <small>
+                        Las solicitudes aparecerán conforme
+                        avancen por el flujo de autorizaciones.
+                    </small>
+
+                </div>
+            }
+            else
+            {
+                @foreach (var solicitud in Model.SolicitudesRevisionHu8)
+                {
+                    <div class="card border mb-3">
+
+                        <div class="card-body">
+
+                            <!-- INFORMACIÓN GENERAL -->
+
+                            <div class="d-flex flex-wrap
+                                justify-content-between
+                                align-items-start
+                                gap-2 mb-3">
+
+                                <div>
+
+                                    <div class="text-primary fw-bold">
+
+                                        @solicitud.Folio
+
+                                    </div>
+
+                                    <h5 class="mb-2">
+
+                                        @solicitud.Titulo
+
+                                    </h5>
+
+                                    <div class="small text-muted">
+
+                                        <i class="bi bi-person me-1"></i>
+
+                                        @solicitud.Solicitante
+
+                                    </div>
+
+                                    <div class="small text-muted mt-1">
+
+                                        <i class="bi bi-building me-1"></i>
+
+                                        @solicitud.Area
+
+                                    </div>
+
+                                    <div class="small text-muted mt-1">
+
+                                        <i class="bi bi-calendar-event me-1"></i>
+
+                                        @(solicitud.FechaEnvio?.ToString("dd/MM/yyyy HH:mm")
+                                            ?? solicitud.FechaSolicitud.ToString("dd/MM/yyyy HH:mm"))
+
+                                    </div>
+
+                                </div>
+
+                                @if (solicitud.EsRevisionInicial)
+                                {
+                                    <span class="badge bg-warning text-dark">
+
+                                        Revisión inicial
+
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-success">
+
+                                        Validación final
+
+                                    </span>
+                                }
+
+                            </div>
+
+                            <!-- DETALLE DEL EXPEDIENTE -->
+
+                            <a asp-area="ERP"
+                                   asp-page="/Adquisiciones/Index"
+                                   asp-route-openId="@solicitud.Id"
+                                   class="btn btn-sm btn-outline-primary mb-3">
+
+                                <i class="bi bi-eye me-1"></i>
+
+                                Ver solicitud
+
+                            </a>
+
+                            @* HU8 - COTIZACIONES COMPLEMENTARIAS *@
+
+                            @if (
+                                solicitud.EsRevisionInicial &&
+                                Model.AbacPuedeCrear
+                            )
+                            {
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-success btnGenerarCotizacionAdq mb-3"
+                                        data-id="@solicitud.Id">
+
+                                    <i class="bi bi-file-earmark-text me-1"></i>
+
+                                    Gestionar cotizaciones
+
+                                </button>
+                            }
+
+                            @if (solicitud.EsValidacionFinal)
+                            {
+                                <div class="alert alert-success small">
+
+                                    <i class="bi bi-check-circle-fill me-1"></i>
+
+                                    La solicitud se encuentra pendiente
+                                    de la validación final de Adquisiciones
+                                    después de la autorización del jefe directo.
+
+                                </div>
+                            }
+
+                            <!-- IMPEDIR AUTOAPROBACIÓN CENTRAL -->
+                            @if (!solicitud.PuedeDecidir)
+                            {
+                                <div class="alert alert-warning small mb-0">
+
+                                    <i class="bi bi-shield-lock me-1"></i>
+
+                                    No puedes realizar la revisión
+                                    de tu propia solicitud.
+
+                                    Otro administrador de Adquisiciones
+                                    deberá atenderla.
+
+                                </div>
+                            }
+                            else
+                            {
+                                <form method="post"
+                                      asp-page-handler="@(solicitud.EsRevisionInicial ? "RevisionInicialHu8" : "ValidacionFinalHu8")">
+
+                                    <input type="hidden"
+                                           name="solicitudId"
+                                           value="@solicitud.Id" />
+
+                                    <input type="hidden"
+                                           name="esRevisionInicial"
+                                           value="@(solicitud.EsRevisionInicial ? "true" : "false")" />
+
+                                    <div class="mb-3">
+
+                                        <label class="form-label"
+                                               for="comentarioHu8_@solicitud.Id">
+
+                                            Observaciones de Adquisiciones
+
+                                        </label>
+
+                                        <textarea class="form-control"
+                                                  id="comentarioHu8_@solicitud.Id"
+                                                  name="comentario"
+                                                  rows="3"
+                                                  maxlength="2000"
+                                                  placeholder="Captura las observaciones de tu revisión"></textarea>
+
+                                        <small class="text-muted">
+
+                                            El comentario es obligatorio
+                                            cuando se rechaza la solicitud.
+
+                                        </small>
+
+                                    </div>
+
+                                    <div class="d-flex flex-wrap gap-2">
+
+                                        @if (solicitud.EsRevisionInicial)
+                                        {
+                                            <button type="submit"
+                                                    class="btn btn-primary">
+
+                                                <i class="bi bi-send me-1"></i>
+
+                                                Enviar al jefe directo
+
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button type="submit"
+                                                    class="btn btn-success">
+
+                                                <i class="bi bi-check-circle me-1"></i>
+
+                                                Validar y continuar proceso
+
+                                            </button>
+                                        }
+
+                                        <button type="submit"
+                                                asp-page-handler="RechazarRevisionHu8"
+                                                class="btn btn-outline-danger">
+
+                                            <i class="bi bi-x-circle me-1"></i>
+
+                                            Rechazar solicitud
+
+                                        </button>
+
+                                    </div>
+
+                                </form>
+                            }
+
+                        </div>
+
+                    </div>
+                }
+            }
+
+            <!-- PAGINACIÓN -->
+
+            <div class="d-flex flex-wrap
+                align-items-center
+                justify-content-between
+                gap-3 mt-4">
+
+                <div class="small text-muted">
+
+                    @Model.TotalResultadosHu8 solicitudes
+
+                </div>
+
+                <nav aria-label="Paginación de revisiones">
+
+                    <div class="d-flex align-items-center gap-2">
+
+                        @if (Model.PaginaRevisionHu8 > 1)
+                        {
+                            <a asp-area="ERP"
+                                   asp-page="/Adquisiciones/Index"
+                                   asp-route-PaginaRevisionHu8="@(Model.PaginaRevisionHu8 - 1)"
+                                   asp-route-BuscarRevisionHu8="@Model.BuscarRevisionHu8"
+                                   asp-route-FiltroEtapaHu8="@Model.FiltroEtapaHu8"
+                                   asp-fragment="revisionCentralHu8"
+                                   class="btn btn-sm btn-outline-primary">
+
+                                <i class="bi bi-chevron-left"></i>
+
+                                Anterior
+
+                            </a>
+                        }
+
+                        <span class="small fw-semibold">
+
+                            @Model.PaginaRevisionHu8 /
+                            @Model.TotalPaginasHu8
+
+                        </span>
+
+                        @if (Model.PaginaRevisionHu8 < Model.TotalPaginasHu8)
+                        {
+                            <a asp-area="ERP"
+                                   asp-page="/Adquisiciones/Index"
+                                   asp-route-PaginaRevisionHu8="@(Model.PaginaRevisionHu8 + 1)"
+                                   asp-route-BuscarRevisionHu8="@Model.BuscarRevisionHu8"
+                                   asp-route-FiltroEtapaHu8="@Model.FiltroEtapaHu8"
+                                   asp-fragment="revisionCentralHu8"
+                                   class="btn btn-sm btn-outline-primary">
+
+                                Siguiente
+
+                                <i class="bi bi-chevron-right"></i>
+
+                            </a>
+                        }
+
+                    </div>
+
+                </nav>
+
+            </div>
+
+        </div>
+
+    </section>
+}

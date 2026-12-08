@@ -931,7 +931,7 @@
 
     @if (Model.PuedeAutoAutorizarHu6 && Model.UsuarioActual != null)
     {
-        var pendientesAutoHu6 = Model.Solicitudes.Where(x => x.EstatusId == 2 && x.UsuarioSolicitanteId == Model.UsuarioActual.Id).ToList();
+        var pendientesAutoHu6 = Model.Solicitudes.Where(x => x.VersionFlujo == 0 && x.EstatusId == 2 && x.UsuarioSolicitanteId == Model.UsuarioActual.Id).ToList();
         if (pendientesAutoHu6.Count > 0)
         {
             <section class="adq-panel mb-4">
@@ -1208,8 +1208,36 @@
 
                                         </span>
 
+                                        @* HU8 - COTIZACIONES PROPIAS DEL SOLICITANTE *@
+
                                         @if (
-                                            solicitud.EstatusId >= 10 &&
+                                            solicitud.VersionFlujo == 8 &&
+                                            Model.UsuarioActual != null &&
+                                            solicitud.UsuarioSolicitanteId ==
+                                                Model.UsuarioActual.Id &&
+                                            Model.AbacPuedeCrear &&
+                                            (
+                                                solicitud.EstatusId == 18 ||
+                                                solicitud.EstatusId == 5 ||
+                                                solicitud.EstatusId == 8 ||
+                                                solicitud.EstatusId == 9
+                                            )
+                                        )
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-success btnGenerarCotizacionAdq"
+                                                    data-id="@solicitud.Id"
+                                                    title="Gestionar mis cotizaciones"
+                                                    aria-label="Gestionar cotizaciones de @solicitud.Folio">
+
+                                                <i class="bi bi-file-earmark-text"></i>
+
+                                            </button>
+                                        }
+
+                                        @if (
+                                            (solicitud.EstatusId >= 10 &&
+                                            solicitud.EstatusId <= 17) &&
                                             Model.AbacPuedeVisualizar &&
                                             (Model.EsAdministradorSistema ||
                                              Model.EsAdministradorAdquisiciones ||
@@ -1228,7 +1256,10 @@
 
                                         @if (
                                             solicitud.EstatusId == 1 ||
-                                            solicitud.EstatusId == 2
+                                            (
+                                                solicitud.VersionFlujo == 0 &&
+                                                solicitud.EstatusId == 2
+                                            )
                                         )
                                         {
                                             <span class="d-inline-block"
@@ -1897,6 +1928,11 @@
         </section>
     }
 
+    <!-- ====================================================== -->
+    <!-- HU8 - BANDEJA CENTRAL DE REVISIÓN Y VALIDACIÓN -->
+    <!-- ====================================================== -->
+
+    @await Html.PartialAsync("_BandejaRevisionHu8", Model)
 
     <!-- ====================================================== -->
     <!-- BANDEJA DE ADQUISICIONES -->
@@ -2027,9 +2063,9 @@
                                                         data-id="@solicitud.Id"
                                                         disabled="@(!Model.AbacPuedeVisualizar)"
                                                         style="@(
-                                                                                                            !Model.AbacPuedeVisualizar
-                                                                                                                ? "pointer-events: none;"
-                                                                                                                : null
+                                                        !Model.AbacPuedeVisualizar
+                                                        ? "pointer-events: none;"
+                                                        : null
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 )"
                                                         title="@(Model.AbacPuedeVisualizar ? "Ver solicitud" : null)">
 
@@ -3361,6 +3397,17 @@
 
                                 </button>
 
+                                @* HU8 - INICIAR COTIZACIÓN CON PROVEEDORES EXISTENTES *@
+
+                                <button type="button"
+                                        class="btn btn-sm btn-primary d-none"
+                                        id="btnIniciarCotizacionHu8Adq">
+
+                                    <i class="bi bi-play-circle me-1"></i>
+
+                                    Iniciar proceso de cotización
+
+                                </button>
 
                                 <button type="button"
                                         class="btn btn-sm btn-success d-none"
@@ -7341,8 +7388,9 @@
 
 
                             <select name="UsuarioAsignadoAdqId"
-                                    class="form-select"
-                                    required>
+                                id="usuarioAsignadoHu8Adq"
+                                class="form-select"
+                                required>
 
                                 <option value="">
                                     Selecciona...

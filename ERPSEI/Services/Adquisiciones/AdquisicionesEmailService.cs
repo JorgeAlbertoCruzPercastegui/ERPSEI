@@ -8,8 +8,7 @@ using System.Net;
 
 namespace ERPSEI.Services.Adquisiciones
 {
-    public class AdquisicionesEmailService :
-        IAdquisicionesEmailService
+    public partial class AdquisicionesEmailService : IAdquisicionesEmailService
     {
         private readonly ApplicationDbContext _context;
         private readonly AppUserManager _userManager;

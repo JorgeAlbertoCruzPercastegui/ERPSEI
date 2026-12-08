@@ -3204,15 +3204,32 @@ namespace ERPSEI.Data
                         new AdqEstatus
                         {
                             Id = 17,
-                            Nombre =
-                                "Finalizada",
-                            Codigo =
-                                "FINALIZADA",
-                            Descripcion =
-                                "Proceso de adquisición finalizado.",
+                            Nombre = "Finalizada",
+                            Codigo = "FINALIZADA",
+                            Descripcion = "Proceso de adquisición finalizado.",
                             Orden = 17,
                             Activo = true
-                        }
+                        },
+                            new AdqEstatus
+                            {
+                                Id = 18,
+                                Nombre = "Pendiente de revisión inicial de Adquisiciones",
+                                Codigo = "PENDIENTE_REVISION_INICIAL",
+                                Descripcion =
+                                    "Solicitud recibida por Adquisiciones central, pendiente de revisión y envío al jefe directo.",
+                                Orden = 18,
+                                Activo = true
+                            },
+                            new AdqEstatus
+                            {
+                                Id = 19,
+                                Nombre = "Pendiente de validación final de Adquisiciones",
+                                Codigo = "PENDIENTE_VALIDACION_FINAL",
+                                Descripcion =
+                                    "Solicitud aprobada por el jefe directo, pendiente de validación final de Adquisiciones central.",
+                                Orden = 19,
+                                Activo = true
+                            }
                     );
                 }
             );
@@ -3228,6 +3245,15 @@ namespace ERPSEI.Data
                     entity.ToTable(
                         "ADQ_Solicitudes"
                     );
+
+                    // HU8 - Compatibilidad con solicitudes anteriores.
+                    entity.Property(x => x.VersionFlujo)
+                        .IsRequired()
+                        .HasDefaultValue(0);
+
+                    // HU8 - Protección contra decisiones concurrentes.
+                    entity.Property(x => x.EstatusId)
+                        .IsConcurrencyToken();
 
                     entity.HasKey(
                         x => x.Id
