@@ -1,5 +1,4 @@
-﻿
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using ERPSEI.Services.RelojChecador;
 using Microsoft.AspNetCore.Mvc;
@@ -14,6 +13,8 @@ public sealed partial class IndexModel
         DateTime? fechaFin,
         int? empleadoId,
         string? buscar,
+        string? empleado,
+        string? departamento,
         int pagina,
         [FromServices] RelojAsistenciaDashboardService servicio,
         CancellationToken ct)
@@ -38,6 +39,8 @@ public sealed partial class IndexModel
                     fechaFin.Value,
                     empleadoId,
                     buscar,
+                    empleado,
+                    departamento,
                     pagina),
                 ct);
 
@@ -65,6 +68,8 @@ public sealed partial class IndexModel
             DateTime? fechaFin,
             int? empleadoId,
             string? buscar,
+        string? empleado,
+        string? departamento,
             int pagina,
             [FromServices] RelojAsistenciaDashboardService servicio,
             CancellationToken ct)
@@ -85,6 +90,8 @@ public sealed partial class IndexModel
                     fechaFin.Value,
                     empleadoId,
                     buscar,
+                    empleado,
+                    departamento,
                     pagina),
                 ct);
         }
@@ -113,7 +120,7 @@ public sealed partial class IndexModel
             "MinutosSalidaAnticipadaPotencial," +
             "Intranet,BioTime,Confirmados,Pendientes," +
             "HomeOfficeAutorizado,TieneSolicitudesAusencia," +
-            "RequiereRevision,Observaciones");
+            "RequiereRevision,ClasificacionAsistencia,EsDiaFestivo,VacacionesAutorizadas,AusenciaAutorizada,Observaciones");
 
         foreach (var r in resultado.Registros)
         {
@@ -155,6 +162,10 @@ public sealed partial class IndexModel
                 r.HomeOfficeAutorizado ? "Sí" : "No",
                 r.TieneAusencias ? "Sí" : "No",
                 r.RequiereRevision ? "Sí" : "No",
+                r.ClasificacionAsistencia,
+                r.EsDiaFestivo ? "Sí" : "No",
+                r.VacacionesAutorizadas ? "Sí" : "No",
+                r.AusenciaAutorizada ? "Sí" : "No",
                 r.Observaciones
             };
 
@@ -187,6 +198,8 @@ public sealed partial class IndexModel
             DateTime fechaFin,
             int? empleadoId,
             string? buscar,
+        string? empleado,
+        string? departamento,
             int pagina)
     {
         return new RelojAsistenciaDashboardService.Filtros
@@ -195,6 +208,8 @@ public sealed partial class IndexModel
             FechaFin = fechaFin,
             EmpleadoId = empleadoId,
             Buscar = buscar,
+            Empleado = empleado,
+            Departamento = departamento,
             Pagina = pagina < 1 ? 1 : pagina,
             Tamano = 10
         };

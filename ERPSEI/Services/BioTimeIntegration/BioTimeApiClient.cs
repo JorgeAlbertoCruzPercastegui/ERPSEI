@@ -7,7 +7,25 @@ using Microsoft.Extensions.Options;
 namespace ERPSEI.Services.BioTimeIntegration;
 
 public sealed record BioTimeEmpleadoDto(string Codigo, string? Nombre, string? Apellidos, string? Departamento, string? Puesto);
-public sealed record BioTimeChecadaDto(long Id, string Codigo, DateTime FechaHora, string? Estado, int? Verificacion, string? Dispositivo);
+public sealed record BioTimeChecadaDto(
+    long Id,
+    string Codigo,
+    DateTime FechaHora,
+    string? Estado,
+    int? Verificacion,
+    string? Dispositivo,
+    string? TerminalAlias = null,
+    string? AreaAlias = null
+);
+
+public sealed record BioTimeTerminalDto(
+    string TerminalSn,
+    string? NombreTerminal,
+    string? ModeloTerminal,
+    int? AreaBioTimeId,
+    string? CodigoAreaBioTime,
+    string? NombreAreaBioTime
+);
 
 public sealed class BioTimeApiClient
 {
@@ -21,6 +39,95 @@ public sealed class BioTimeApiClient
             throw new InvalidOperationException("BioTime: BaseUrl debe ser HTTPS.");
         _http.BaseAddress = new Uri(url.ToString().TrimEnd('/') + "/");
         _http.Timeout = TimeSpan.FromSeconds(60);
+    }
+
+    public async Task<List<BioTimeTerminalDto>>
+    ObtenerTerminalesAsync(CancellationToken ct)
+    {
+        var token = await ObtenerTokenAsync(ct);
+
+        var datos = new List<BioTimeTerminalDto>();
+
+        for (int page = 1; page <= 1000; page++)
+        {
+            using var doc = await GetAsync(
+                $"iclock/api/terminals/?page_size=100&page={page}",
+                token,
+                ct);
+
+            if (!doc.RootElement.TryGetProperty(
+                    "data", out var data) ||
+                data.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidOperationException(
+                    "BioTime: respuesta de terminales inválida.");
+            }
+
+            foreach (var item in data.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                    continue;
+
+                var serial = String(item, "sn")?.Trim();
+
+                if (string.IsNullOrWhiteSpace(serial) ||
+                    serial.Length > 100)
+                {
+                    continue;
+                }
+
+                string? alias = String(item, "alias");
+
+                string? modelo =
+                    String(item, "terminal_name");
+
+                string? nombreArea =
+                    String(item, "area_name");
+
+                string? codigoArea = null;
+
+                int? areaId = null;
+
+                if (item.TryGetProperty("area", out var area) &&
+                    area.ValueKind == JsonValueKind.Object)
+                {
+                    if (int.TryParse(
+                        String(area, "id"), out var id))
+                    {
+                        areaId = id;
+                    }
+
+                    codigoArea = String(area, "area_code");
+
+                    nombreArea ??=
+                        String(area, "area_name");
+                }
+
+                datos.Add(new BioTimeTerminalDto(
+                    serial,
+                    alias,
+                    modelo,
+                    areaId,
+                    codigoArea,
+                    nombreArea
+                ));
+            }
+
+            if (!doc.RootElement.TryGetProperty(
+                    "next", out var next) ||
+                next.ValueKind == JsonValueKind.Null ||
+                string.IsNullOrWhiteSpace(next.ToString()))
+            {
+                return datos
+                    .DistinctBy(
+                        x => x.TerminalSn,
+                        StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+        }
+
+        throw new InvalidOperationException(
+            "BioTime: límite de paginación de terminales alcanzado.");
     }
 
 
@@ -180,10 +287,164 @@ public sealed class BioTimeApiClient
                 // Validación local porque algunos servidores ignoran ciertos filtros.
                 if (fecha < inicio || fecha > fin) continue;
                 int? verif = int.TryParse(String(e, "verify_type"), out var num) ? num : null;
-                datos.Add(new BioTimeChecadaDto(id, codigo, fecha, String(e, "punch_state"), verif, String(e, "terminal_sn")));
+                datos.Add(new BioTimeChecadaDto(
+                    id,
+                    codigo,
+                    fecha,
+                    String(e, "punch_state"),
+                    verif,
+                    String(e, "terminal_sn"),
+                    String(e, "terminal_alias"),
+                    String(e, "area_alias")
+                ));
             }
             if (!doc.RootElement.TryGetProperty("next", out var next) || next.ValueKind == JsonValueKind.Null || string.IsNullOrEmpty(next.ToString())) return datos;
         }
         throw new InvalidOperationException("BioTime: límite de paginación de checadas alcanzado.");
+    }
+
+    public async Task<object> DiagnosticarTerminalesAsync(
+    CancellationToken ct)
+    {
+        var token = await ObtenerTokenAsync(ct);
+
+        var resultados = new List<object>();
+
+        string[] endpoints =
+        {
+        "iclock/api/terminals/?page_size=100",
+        "iclock/api/transactions/?page_size=10&start_time=2026-12-08%2000:00:00&end_time=2026-12-08%2023:59:59"
+    };
+
+        string[] camposPermitidos =
+        {
+        "sn",
+        "alias",
+        "terminal_sn",
+        "terminal_alias",
+        "terminal_name",
+        "area_code",
+        "area_alias",
+        "area_name"
+    };
+
+        foreach (var endpoint in endpoints)
+        {
+            try
+            {
+                using var doc = await GetAsync(
+                    endpoint,
+                    token,
+                    ct);
+
+                var root = doc.RootElement;
+
+                var registros = new List<object>();
+                var campos = new HashSet<string>();
+
+                if (root.TryGetProperty("data", out var data) &&
+                    data.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in data.EnumerateArray())
+                    {
+                        if (item.ValueKind != JsonValueKind.Object)
+                            continue;
+
+                        var registro =
+                            new Dictionary<string, object?>();
+
+                        foreach (var propiedad in item.EnumerateObject())
+                        {
+                            campos.Add(propiedad.Name);
+
+                            if (camposPermitidos.Contains(
+                                propiedad.Name,
+                                StringComparer.OrdinalIgnoreCase))
+                            {
+                                registro[propiedad.Name] =
+                                    propiedad.Value.ToString();
+                            }
+
+                            if (propiedad.Name == "area" &&
+                                propiedad.Value.ValueKind ==
+                                JsonValueKind.Object)
+                            {
+                                var area =
+                                    new Dictionary<string, string?>();
+
+                                foreach (var campo in
+                                    propiedad.Value.EnumerateObject())
+                                {
+                                    if (campo.Name is
+                                        "id" or
+                                        "area_code" or
+                                        "area_name" or
+                                        "area_alias")
+                                    {
+                                        area[campo.Name] =
+                                            campo.Value.ToString();
+                                    }
+                                }
+
+                                registro["area"] = area;
+                            }
+                            else if (propiedad.Name == "area" &&
+                                propiedad.Value.ValueKind is
+                                    JsonValueKind.String or
+                                    JsonValueKind.Number)
+                            {
+                                registro["area"] =
+                                    propiedad.Value.ToString();
+                            }
+                        }
+
+                        registros.Add(registro);
+                    }
+                }
+
+                resultados.Add(new
+                {
+                    endpoint,
+                    correcto = true,
+                    camposDisponibles =
+                        campos.OrderBy(x => x).ToArray(),
+                    totalMuestra = registros.Count,
+                    registros
+                });
+            }
+            catch (OperationCanceledException)
+                when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (HttpRequestException ex)
+            {
+                resultados.Add(new
+                {
+                    endpoint,
+                    correcto = false,
+                    codigoHttp = ex.StatusCode.HasValue
+                        ? (int?)ex.StatusCode.Value
+                        : null,
+                    error = "No fue posible consultar el endpoint."
+                });
+            }
+            catch (Exception)
+            {
+                resultados.Add(new
+                {
+                    endpoint,
+                    correcto = false,
+                    error = "No fue posible procesar la respuesta."
+                });
+            }
+        }
+
+        return new
+        {
+            origen = "BioTime Cloud 2.0",
+            fechaConsultaUtc = DateTime.UtcNow,
+            resultados
+        };
     }
 }

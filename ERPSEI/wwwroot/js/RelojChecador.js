@@ -80,10 +80,11 @@
         const codigo = siguienteCodigo();
 
         boton.disabled =
-            registrando ||
-            !codigo ||
-            !fotoBlob ||
-            Date.now() - fotoTomadaEn > 60000;
+        registrando ||
+        estado?.colaborador?.homeOfficeAutorizado !== true ||
+        !codigo ||
+        !fotoBlob ||
+        Date.now() - fotoTomadaEn > 60000;
 
         boton.textContent =
             estado?.jornada?.estado === "Cerrada"
@@ -143,103 +144,167 @@
             .join(":");
     }
 
-    function actualizarCronometro() {
-        const jornada = estado?.jornada;
+    
+function actualizarCronometro() {
 
-        if (!jornada?.inicioUtc) {
-            $("rcCronometro").textContent = "00:00:00";
-            $("rcBarra").style.width = "0%";
-            $("rcTiempoDescripcion").textContent =
-                "Sin jornada activa";
-            return;
-        }
+    const jornada = estado?.jornada;
 
+    const cronometro = $("rcCronometro");
 
-        // Si la jornada está cerrada, mostrar
-        // el resultado definitivo de SQL Server.
-        if (jornada.estado === "Cerrada") {
-            const minutos = Math.max(
-                0,
-                Number(jornada.minutosEfectivos) || 0
-            );
+    const barra = $("rcBarra");
 
-            const objetivo = Math.max(
-                1,
-                Number(jornada.objetivoMinutos) || 480
-            );
+    const descripcion = $("rcTiempoDescripcion");
 
-            $("rcCronometro").textContent =
-                formatoTiempo(minutos * 60);
+    const meta = $("rcMeta");
 
-            $("rcBarra").style.width =
-                `${Math.min(100, minutos / objetivo * 100)}%`;
+    if (!jornada?.inicioUtc) {
 
-            $("rcMeta").textContent =
-                `Meta de referencia: ${objetivo / 60} horas`;
+        cronometro.textContent = "00:00:00";
 
-            $("rcTiempoDescripcion").textContent =
-                jornada.requiereRevision
-                    ? "Jornada finalizada · Pendiente de revisión por TH"
-                    : "Jornada finalizada";
+        barra.style.width = "0%";
 
-            return;
-        }
+        descripcion.textContent =
+            "Sin jornada activa";
 
+        meta.textContent =
+            "Meta de referencia: 8 horas efectivas";
 
-        const inicio = new Date(
-            jornada.inicioUtc
-        ).getTime();
-
-        if (!Number.isFinite(inicio)) return;
-
-        const pausa = movimientos.find(
-            x => x.tipo === "SalidaComer"
-        );
-
-        const regreso = movimientos.find(
-            x => x.tipo === "RegresoComer"
-        );
-
-        const ahora = Date.now();
-
-        // Una salida a comer sin regreso mantiene
-        // el contador de trabajo detenido.
-        const finTrabajo = pausa && !regreso
-            ? new Date(pausa.fechaHoraUtc).getTime()
-            : ahora;
-
-        let descanso = 0;
-
-        if (pausa && regreso) {
-            descanso =
-                new Date(regreso.fechaHoraUtc).getTime() -
-                new Date(pausa.fechaHoraUtc).getTime();
-        }
-
-        const milisegundos = Math.max(
-            0, finTrabajo - inicio - descanso
-        );
-
-        const segundos = milisegundos / 1000;
-        const objetivoMinutos =
-            jornada.objetivoMinutos || 480;
-
-        $("rcCronometro").textContent =
-            formatoTiempo(segundos);
-
-        $("rcBarra").style.width =
-            `${Math.min(100,
-                segundos / (objetivoMinutos * 60) * 100
-            )}%`;
-
-        $("rcMeta").textContent =
-            `Meta de referencia: ${objetivoMinutos / 60} horas`;
-
-        $("rcTiempoDescripcion").textContent =
-            pausa && !regreso
-                ? "Descanso en curso"
-                : "Tiempo laboral acumulado estimado";
+        return;
     }
+
+    const inicio =
+        new Date(jornada.inicioUtc).getTime();
+
+    if (!Number.isFinite(inicio)) return;
+
+    const cerrada =
+        jornada.estado === "Cerrada";
+
+    const finRegistrado = jornada.finUtc
+        ? new Date(jornada.finUtc).getTime()
+        : NaN;
+
+    // El cronómetro solo se detiene cuando
+    // finaliza oficialmente la jornada.
+
+    if (cerrada && !Number.isFinite(finRegistrado)) {
+
+        descripcion.textContent =
+            "Jornada finalizada · Hora de salida no disponible";
+
+        return;
+    }
+
+    const fin = cerrada
+        ? finRegistrado
+        : Date.now();
+
+    const transcurridoMs =
+        Math.max(0, fin - inicio);
+
+    const segundosTranscurridos =
+        transcurridoMs / 1000;
+
+    const pausa = movimientos.find(
+        x => x.tipo === "SalidaComer"
+    );
+
+    const regreso = movimientos.find(
+        x => x.tipo === "RegresoComer"
+    );
+
+    let descansoMs = 0;
+
+    if (pausa) {
+
+        const inicioComida =
+            new Date(pausa.fechaHoraUtc).getTime();
+
+        const finComida = regreso
+
+            ? new Date(
+                regreso.fechaHoraUtc
+            ).getTime()
+
+            : fin;
+
+        if (
+            Number.isFinite(inicioComida) &&
+            Number.isFinite(finComida)
+        ) {
+
+            descansoMs = Math.max(
+                0,
+                Math.min(fin, finComida) -
+                Math.max(inicio, inicioComida)
+            );
+        }
+    }
+
+    const segundosEfectivos =
+
+        cerrada && jornada.minutosEfectivos != null
+
+            ? Math.max(
+                0,
+                Number(jornada.minutosEfectivos) * 60
+            )
+
+            : Math.max(
+                0,
+                (transcurridoMs - descansoMs) / 1000
+            );
+
+    const objetivoMinutos = Math.max(
+        1,
+        Number(jornada.objetivoMinutos) || 480
+    );
+
+    // Cronómetro principal:
+    // muestra el tiempo total de jornada.
+
+    cronometro.textContent =
+        formatoTiempo(segundosTranscurridos);
+
+    // Barra de progreso:
+    // representa el trabajo efectivo.
+
+    barra.style.width =
+
+        `${Math.min(
+            100,
+            segundosEfectivos /
+            (objetivoMinutos * 60) * 100
+        )}%`;
+
+    meta.textContent =
+
+        `Tiempo efectivo: ` +
+        `${formatoTiempo(segundosEfectivos)} · ` +
+        `Meta: ${objetivoMinutos / 60} h`;
+
+    if (cerrada) {
+
+        descripcion.textContent =
+
+            jornada.requiereRevision
+
+                ? "Jornada finalizada · Pendiente de revisión por TH"
+
+                : "Jornada finalizada";
+
+    } else if (pausa && !regreso) {
+
+        descripcion.textContent =
+            "Descanso en curso · Jornada activa";
+
+    } else {
+
+        descripcion.textContent =
+            "Jornada activa · Tiempo transcurrido";
+    }
+    }
+
 
     async function cargarEstado() {
         const respuesta = await fetch(
@@ -265,7 +330,9 @@
             data.colaborador?.nombre || "—";
 
         $("rcOficina").textContent =
-            data.colaborador?.oficina || "—";
+                        data.colaborador?.homeOfficeAutorizado === true
+                            ? "Home Office autorizado"
+                            : "Sin autorización vigente";
 
         $("rcEstadoJornada").textContent =
             data.jornada?.estado === "Cerrada"

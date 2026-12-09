@@ -84,7 +84,8 @@ public sealed partial class IndexModel
             "Puntualidad",
             "Origen",
             "Estado jornada",
-            "Observaciones"
+            "Observaciones",
+            "Oficina / ubicación"
         };
 
         Encabezado(hoja, columnas);
@@ -650,6 +651,20 @@ public sealed partial class IndexModel
 
             Texto(hoja.Cell(fila, 13), textoNotas);
 
+            var ubicaciones = registros
+                .Select(x => x.Oficina)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x)
+                .ToList();
+
+            Texto(
+                hoja.Cell(fila, 14),
+                ubicaciones.Count > 0
+                    ? string.Join(" | ", ubicaciones)
+                    : "Oficina no identificada"
+            );
+
             fila++;
         }
 
@@ -698,12 +713,13 @@ public sealed partial class IndexModel
             hoja.Range(2, 9, fila - 1, 9)
                 .Style.NumberFormat.Format = "[h]:mm";
 
-            hoja.Range(1, 1, fila - 1, 12).SetAutoFilter();
+            hoja.Range(1, 1, fila - 1, 13).SetAutoFilter();
         }
 
         hoja.Columns(1, 11).AdjustToContents(10, 42);
         hoja.Column(12).Width = 78;
-        hoja.Column(12).Style.Alignment.WrapText = true;
+        hoja.Column(13).Width = 35;
+        hoja.Column(13).Style.Alignment.WrapText = true;
         hoja.Column(1).Width = 38;
         hoja.Column(2).Width = 22;
         hoja.Column(10).Width = 24;

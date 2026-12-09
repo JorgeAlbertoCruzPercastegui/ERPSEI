@@ -1,5 +1,4 @@
-﻿
-using ERPSEI.Data;
+﻿using ERPSEI.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERPSEI.Services.RelojChecador;
@@ -33,6 +32,21 @@ public sealed class RelojAsistenciaContextoTHService
         public bool AprobadaJefe { get; init; }
         public bool AprobadaTH { get; init; }
         public bool RequiereRevision { get; init; }
+
+        public int? TipoAusenciaId { get; init; }
+
+        public bool EsHomeOffice =>
+            TipoAusenciaId == 14;
+
+        public bool EsAusenciaDiaCompleto =>
+            TipoAusenciaId is 4 or 7 or 9 or 10 or 12 or 13 or 16
+            && string.Equals(
+                TipoCaptura,
+                "Dias",
+                StringComparison.OrdinalIgnoreCase);
+
+        public bool AprobadaDefinitivamente =>
+            AprobadaJefe && AprobadaTH;
     }
 
     public sealed class AutorizacionContexto
@@ -65,6 +79,20 @@ public sealed class RelojAsistenciaContextoTHService
 
         public List<string> Observaciones { get; set; }
             = new();
+
+        public bool EsDiaFestivo { get; set; }
+
+        public bool VacacionesAutorizadas { get; set; }
+
+        public bool AusenciaDiaCompletoAutorizada { get; set; }
+
+        public bool TienePermisosPendientes { get; set; }
+
+        public bool TieneCambioComida { get; set; }
+
+        public bool DiaJustificado =>
+            VacacionesAutorizadas ||
+            AusenciaDiaCompletoAutorizada;
     }
 
     public async Task<Resultado> ObtenerAsync(
@@ -105,6 +133,74 @@ public sealed class RelojAsistenciaContextoTHService
         }
 
         resultado.EmpleadoEncontrado = true;
+
+        // =================================================
+        // CALENDARIO DE TALENTO HUMANO
+        // =================================================
+
+        var siguienteDia = fecha.AddDays(1);
+
+        resultado.EsDiaFestivo = await _db.Database
+            .SqlQuery<int>($"""
+        SELECT CAST(CASE WHEN EXISTS
+        (
+            SELECT 1
+            FROM dbo.DiasFestivos
+            WHERE Fecha >= {fecha}
+              AND Fecha < {siguienteDia}
+        )
+        THEN 1 ELSE 0 END AS int) AS [Value]
+        """)
+            .SingleAsync(ct) == 1;
+
+        resultado.VacacionesAutorizadas = await _db.Database
+            .SqlQuery<int>($"""
+        SELECT CAST(CASE WHEN EXISTS
+        (
+            SELECT 1
+            FROM dbo.SolicitudesVacaciones
+            WHERE EmpleadoId = {empleadoId}
+              AND FechaInicio < {siguienteDia}
+              AND FechaFin >= {fecha}
+              AND Estado = 1
+              AND EstadoJefeDirecto = N'Aprobado'
+              AND EstadoTH = N'Aprobado'
+        )
+        THEN 1 ELSE 0 END AS int) AS [Value]
+        """)
+            .SingleAsync(ct) == 1;
+
+        var vacacionesPendientes = await _db.Database
+            .SqlQuery<int>($"""
+                SELECT CAST(CASE WHEN EXISTS
+                (
+                    SELECT 1 FROM dbo.SolicitudesVacaciones
+                    WHERE EmpleadoId = {empleadoId}
+                      AND FechaInicio < {siguienteDia}
+                      AND FechaFin >= {fecha}
+                      AND Estado = 0
+                      AND EstadoJefeDirecto <> N'Rechazado'
+                      AND EstadoTH <> N'Rechazado'
+                ) THEN 1 ELSE 0 END AS int) AS [Value]
+                """).SingleAsync(ct) == 1;
+
+        if (vacacionesPendientes)
+        {
+            resultado.RequiereRevisionTH = true;
+            resultado.Observaciones.Add("Vacaciones pendientes de autorización.");
+        }
+
+        if (resultado.EsDiaFestivo)
+        {
+            resultado.Observaciones.Add(
+                "Día festivo registrado en el calendario de TH.");
+        }
+
+        if (resultado.VacacionesAutorizadas)
+        {
+            resultado.Observaciones.Add(
+                "Vacaciones autorizadas por jefe directo y TH.");
+        }
 
         if (empleado.Deshabilitado != 0)
         {
@@ -173,6 +269,7 @@ public sealed class RelojAsistenciaContextoTHService
                     FechaFin = a.FechaFin,
                     HoraInicio = a.HoraInicio,
                     HoraTermino = a.HoraTermino,
+                    TipoAusenciaId = a.TipoAusenciaId,
                     EstadoJefeDirecto = a.EstadoJefeDirecto,
                     EstadoTH = a.EstadoTH,
                     AprobadaJefe = aprobadaJefe,
@@ -180,12 +277,54 @@ public sealed class RelojAsistenciaContextoTHService
 
                     // El proceso definitivo depende de
                     // las reglas aprobadas por TH.
-                    RequiereRevision = true
+                    RequiereRevision =
+                    !(a.TipoAusenciaId == 14 &&
+                      aprobadaJefe &&
+                      !string.Equals(
+                          a.EstadoTH,
+                          "Rechazado",
+                          StringComparison.OrdinalIgnoreCase))
                 });
         }
 
         resultado.TieneSolicitudesAusencia =
             resultado.Ausencias.Count > 0;
+
+        resultado.AusenciaDiaCompletoAutorizada =
+    resultado.Ausencias.Any(a =>
+        a.EsAusenciaDiaCompleto &&
+        a.AprobadaDefinitivamente);
+
+        resultado.TienePermisosPendientes =
+            vacacionesPendientes || resultado.Ausencias.Any(a =>
+                !a.EsHomeOffice &&
+                !a.AprobadaDefinitivamente &&
+                !string.Equals(
+                    a.EstadoJefeDirecto,
+                    "Rechazado",
+                    StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(
+                    a.EstadoTH,
+                    "Rechazado",
+                    StringComparison.OrdinalIgnoreCase));
+
+        resultado.TieneCambioComida =
+            resultado.Ausencias.Any(a =>
+                a.TipoAusenciaId == 8 &&
+                !string.Equals(
+                    a.EstadoJefeDirecto,
+                    "Rechazado",
+                    StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(
+                    a.EstadoTH,
+                    "Rechazado",
+                    StringComparison.OrdinalIgnoreCase));
+
+        if (resultado.AusenciaDiaCompletoAutorizada)
+        {
+            resultado.Observaciones.Add(
+                "Permiso por día completo autorizado.");
+        }
 
         // =================================================
         // 2. AUTORIZACIONES HOME OFFICE
@@ -232,13 +371,12 @@ public sealed class RelojAsistenciaContextoTHService
                 "los requisitos de registro de asistencia.");
         }
 
-        if (resultado.TieneSolicitudesAusencia)
+        if (resultado.Ausencias.Any(a =>
+            !a.EsHomeOffice || !resultado.HomeOfficeAutorizado))
         {
             resultado.Observaciones.Add(
-                "Existen solicitudes de ausencia o permiso " +
-                "que coinciden con la fecha consultada. " +
-                "Debe revisarse su aprobación, categoría " +
-                "y cobertura antes de concluir la asistencia.");
+                "Existen permisos o incidencias que deben " +
+                "considerarse al evaluar el horario.");
 
             resultado.RequiereRevisionTH = true;
         }

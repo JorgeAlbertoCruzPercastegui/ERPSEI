@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
@@ -68,12 +67,11 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
 
         bool contextoRequiereRevision =
             contexto.RequiereRevisionTH ||
-            contexto.TieneSolicitudesAusencia ||
-            contexto.HomeOfficeAutorizado ||
+            contexto.TienePermisosPendientes ||
+            contexto.DiaJustificado ||
+            contexto.EsDiaFestivo ||
             contexto.Autorizaciones.Any(x =>
-                !string.Equals(
-                    x.Estado,
-                    "Aprobada",
+                !string.Equals(x.Estado, "Aprobada",
                     StringComparison.OrdinalIgnoreCase));
 
         // Primero se mantiene la evaluación técnica
@@ -671,16 +669,19 @@ public sealed class RelojEvaluacionAsistenciaUnificadaService
                 conflictosSinResolver,
 
             // El contexto se obtiene antes de evaluar las reglas preliminares.
-            PermisoComidaPorRevisar = resultado.ContextoTH?.TieneSolicitudesAusencia != false,
+            PermisoComidaPorRevisar =
+                resultado.ContextoTH == null ||
+                resultado.ContextoTH.TieneCambioComida,
+
             ContextoTHRequiereRevision =
-            resultado.ContextoTH?.RequiereRevisionTH == true ||
-            resultado.ContextoTH?.TieneSolicitudesAusencia == true ||
-            resultado.ContextoTH?.HomeOfficeAutorizado == true ||
-            resultado.ContextoTH?.Autorizaciones.Any(x =>
-        !string.Equals(
-            x.Estado,
-            "Aprobada",
-            StringComparison.OrdinalIgnoreCase)) == true
+                resultado.ContextoTH == null ||
+                resultado.ContextoTH.RequiereRevisionTH ||
+                resultado.ContextoTH.DiaJustificado ||
+                resultado.ContextoTH.EsDiaFestivo ||
+                resultado.ContextoTH.TienePermisosPendientes ||
+                resultado.ContextoTH.Autorizaciones.Any(x =>
+                    !string.Equals(x.Estado, "Aprobada",
+                        StringComparison.OrdinalIgnoreCase))
 
         };
 

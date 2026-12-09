@@ -25,12 +25,99 @@ public sealed class RelojAsistenciaDashboardService
         _contextoTH = contextoTH;
     }
 
+    private static string ClasificarAsistencia(
+    DateTime fecha,
+    bool permiteEvaluacion,
+    bool diaNoLaborable,
+    bool tieneMovimientos,
+    bool coincide,
+    bool preliminar,
+    RelojAsistenciaContextoTHService.Resultado contexto,
+    RelojReglasEvaluacionTH.Resultado? evaluacion)
+    {
+        var hoy = TimeZoneInfo.ConvertTimeFromUtc(
+            DateTime.UtcNow,
+            ZonaMexico).Date;
+
+        if (fecha.Date > hoy)
+            return "FechaFutura";
+
+        if (!coincide)
+            return "PendienteRevision";
+
+        if (!contexto.EmpleadoEncontrado)
+            return "PendienteRevision";
+
+        if (contexto.DiaJustificado)
+            return tieneMovimientos
+                ? "PendienteRevision"
+                : "AusenciaJustificada";
+
+        if (contexto.EsDiaFestivo || diaNoLaborable)
+            return tieneMovimientos
+                ? "ActividadDiaNoLaborable"
+                : "Descanso";
+
+        if (!permiteEvaluacion)
+            return "SinConfiguracion";
+
+        if (contexto.TienePermisosPendientes ||
+            contexto.RequiereRevisionTH ||
+            contexto.Autorizaciones.Any(a => a.Estado != "Aprobada"))
+            return "PendienteRevision";
+
+        if (evaluacion?.EstadoJornada is
+            "ViernesCortoCandidato" or "ViernesCortoEnCurso")
+            return "ViernesCortoPorValidar";
+
+        if (fecha.Date == hoy &&
+            evaluacion?.IntegridadChecadas != "Completa")
+            return "EnCurso";
+
+        if (!tieneMovimientos)
+            return "SinChecadas";
+
+        if (evaluacion == null)
+            return "PendienteRevision";
+
+        if (evaluacion.IntegridadChecadas ==
+                "RequiereConciliacion" ||
+            evaluacion.IntegridadChecadas ==
+                "SecuenciaInconsistente")
+        {
+            return "PendienteRevision";
+        }
+
+        if (evaluacion.IntegridadChecadas ==
+                "SinMovimientos")
+            return "PendienteRevision";
+
+        if (evaluacion.IntegridadChecadas != "Completa")
+            return "ChecadasIncompletas";
+
+        if (evaluacion.CumplimientoHorario ==
+                "DesviacionesPotenciales")
+            return "DesviacionesPotenciales";
+
+        if (evaluacion.CumplimientoHorario ==
+                "SinDesviacionesDetectadas")
+        {
+            return preliminar
+                ? "CompletaPreliminar"
+                : "CompletaSinDesviaciones";
+        }
+
+        return "PendienteRevision";
+    }
+
     public sealed class Filtros
     {
         public DateTime FechaInicio { get; set; }
         public DateTime FechaFin { get; set; }
         public int? EmpleadoId { get; set; }
         public string? Buscar { get; set; }
+        public string? Empleado { get; set; }
+        public string? Departamento { get; set; }
         public int Pagina { get; set; } = 1;
         public int Tamano { get; set; } = 10;
     }
@@ -75,6 +162,32 @@ public sealed class RelojAsistenciaDashboardService
         public int? MinutosRetardoPotencial { get; init; }
         public int? MinutosSalidaAnticipadaPotencial { get; init; }
 
+        public string ClasificacionAsistencia { get; init; } =
+    "PendienteRevision";
+
+        public bool EsDiaFestivo { get; init; }
+
+        public bool VacacionesAutorizadas { get; init; }
+
+        public bool AusenciaAutorizada { get; init; }
+
+    }
+
+    public sealed class IndicadorAsistenciaDia
+    {
+        public DateTime Fecha { get; init; }
+
+        public int ConChecadas { get; init; }
+
+        public int SinChecadas { get; init; }
+        public int Completas { get; init; }
+        public int Desviaciones { get; init; }
+        public int Incompletas { get; init; }
+        public int Justificadas { get; init; }
+        public int Descansos { get; init; }
+        public int Revision { get; init; }
+        public int EnCurso { get; init; }
+        public int HomeOffice { get; init; }
     }
 
     public sealed class ResumenDashboard
@@ -89,6 +202,12 @@ public sealed class RelojAsistenciaDashboardService
         public int JornadasCompletasPagina { get; init; }
         public int JornadasRevisionPagina { get; init; }
         public int MovimientosPendientesPagina { get; init; }
+
+        public List<IndicadorAsistenciaDia> ActividadPorDia
+        {
+            get;
+            init;
+        } = new();
 
         public List<JornadaResumen> Registros { get; init; }
             = new();
@@ -214,22 +333,18 @@ public sealed class RelojAsistenciaDashboardService
         string NombreDia(DiaEmpleado d) => d.CodigoBioTime != null ? (gruposBio.TryGetValue(d, out var ms) && ms.Count > 0 ? ms[0].Nombre : personasDia[d].Nombre) : empleados[d.EmpleadoId].NombreCompleto;
         var candidatos = dias
             .Where(x => x.CodigoBioTime != null || empleados.ContainsKey(x.EmpleadoId))
+            .Where(x => (string.IsNullOrWhiteSpace(filtros.Empleado) && string.IsNullOrWhiteSpace(filtros.Departamento)) || (personasDia.TryGetValue(x, out var personaFiltro) && RelojCatalogoIntegral.CoincideFiltro(personaFiltro, filtros.Empleado, filtros.Departamento)))
             .Where(x => string.IsNullOrWhiteSpace(buscar) || NombreDia(x).Contains(buscar, StringComparison.OrdinalIgnoreCase) || (x.CodigoBioTime ?? x.EmpleadoId.ToString()).Contains(buscar, StringComparison.OrdinalIgnoreCase) || (personasDia.TryGetValue(x, out var personaBuscar) && personaBuscar.Codigos.Any(c => c.Contains(buscar, StringComparison.OrdinalIgnoreCase))))
             .OrderBy(NombreDia, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("es-MX"), true))
             .ThenBy(x => x.EmpleadoId).ThenBy(x => x.CodigoBioTime).ThenBy(x => x.Fecha).ToList();
 
         var total = candidatos.Count;
 
-        var pagina = candidatos
-            .Skip((filtros.Pagina - 1) * filtros.Tamano)
-            .Take(filtros.Tamano)
-            .ToList();
-
         var registros = new List<JornadaResumen>();
 
         // Los servicios comparten DbContext.
         // Consultar secuencialmente.
-        foreach (var dia in pagina)
+        foreach (var dia in candidatos)
         {
             ct.ThrowIfCancellationRequested();
 
@@ -408,6 +523,21 @@ public sealed class RelojAsistenciaDashboardService
 
                 Pendientes = !coincide ? horasOriginales.Count : evaluacion.MovimientosPendientes,
 
+                ClasificacionAsistencia = evaluacion.Estado == "ConflictoMovimientos"
+                    ? "PendienteRevision" : ClasificarAsistencia(
+                    dia.Fecha,
+                    evaluacion.PermiteEvaluacionLaboral,
+                    evaluacion.Estado == "NoLaborable",
+                    horasOriginales.Count > 0,
+                    coincide,
+                    preliminar,
+                    contexto,
+                    evaluacionTH),
+
+                EsDiaFestivo = contexto.EsDiaFestivo,
+                VacacionesAutorizadas = contexto.VacacionesAutorizadas,
+                AusenciaAutorizada = contexto.AusenciaDiaCompletoAutorizada,
+
                 HomeOfficeAutorizado =
                     contexto.HomeOfficeAutorizado,
 
@@ -435,29 +565,53 @@ public sealed class RelojAsistenciaDashboardService
             });
         }
 
+        // Evaluar el universo filtrado antes de paginar.
+        // Los conteos son por colaborador-día, nunca por número de marcas.
+        var actividadPorDia = registros.GroupBy(r => r.Fecha.Date)
+            .OrderBy(g => g.Key)
+            .Select(g => new IndicadorAsistenciaDia
+            {
+                Fecha = g.Key,
+                ConChecadas = g.Count(r => r.MovimientosBioTime + r.MovimientosIntranet > 0),
+                SinChecadas = g.Count(r => r.ClasificacionAsistencia == "SinChecadas"),
+                Completas = g.Count(r => r.ClasificacionAsistencia is "CompletaPreliminar" or "CompletaSinDesviaciones"),
+                Desviaciones = g.Count(r => r.ClasificacionAsistencia == "DesviacionesPotenciales"),
+                Incompletas = g.Count(r => r.ClasificacionAsistencia == "ChecadasIncompletas"),
+                Justificadas = g.Count(r => r.ClasificacionAsistencia == "AusenciaJustificada"),
+                Descansos = g.Count(r => r.ClasificacionAsistencia is "Descanso" or "ActividadDiaNoLaborable"),
+                EnCurso = g.Count(r => r.ClasificacionAsistencia is "EnCurso" or "FechaFutura"),
+                Revision = g.Count(r => r.ClasificacionAsistencia is "PendienteRevision" or "SinConfiguracion" or "ViernesCortoPorValidar"),
+                HomeOffice = g.Count(r => r.HomeOfficeAutorizado)
+            }).ToList();
+
+        var registrosPagina = registros
+            .Skip((filtros.Pagina - 1) * filtros.Tamano)
+            .Take(filtros.Tamano).ToList();
+
         return new ResumenDashboard
         {
             Catalogo = catalogo.Resumen(fin),
             TotalJornadas = total,
             Pagina = filtros.Pagina,
             Tamano = filtros.Tamano,
+            ActividadPorDia = actividadPorDia,
 
             TotalPaginas = (int)Math.Ceiling(
                 total / (double)filtros.Tamano),
 
-            JornadasPagina = registros.Count,
+            JornadasPagina = registrosPagina.Count,
 
             JornadasCompletasPagina =
-                registros.Count(x =>
-                    x.Estado == "CompletaParaRevision"),
+                registrosPagina.Count(x =>
+                    x.ClasificacionAsistencia is "CompletaPreliminar" or "CompletaSinDesviaciones"),
 
             JornadasRevisionPagina =
-                registros.Count(x => x.RequiereRevision),
+                registrosPagina.Count(x => x.RequiereRevision),
 
             MovimientosPendientesPagina =
-                registros.Sum(x => x.Pendientes),
+                registrosPagina.Sum(x => x.Pendientes),
 
-            Registros = registros
+            Registros = registrosPagina
         };
     }
 
@@ -528,6 +682,9 @@ public sealed class RelojAsistenciaDashboardService
             throw new ArgumentException(
                 "El ID de empleado no es válido.");
         }
+
+        if ((f.Empleado?.Length ?? 0) > 200 || (f.Departamento?.Length ?? 0) > 500)
+            throw new ArgumentException("Filtro de colaborador o departamento inválido.");
 
         if ((f.Buscar?.Length ?? 0) > 100)
         {

@@ -1,5 +1,4 @@
-﻿
-using ERPSEI.Data;
+﻿using ERPSEI.Data;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
@@ -39,7 +38,8 @@ public sealed class RelojAccesoService
             .AnyAsync(x =>
                 x.Id == userId &&
                 !x.IsBanned &&
-                x.EmpleadoId != null,
+                x.EmpleadoId != null &&
+                _db.Empleados.Any(e => e.Id == x.EmpleadoId && e.UserId == userId && e.Deshabilitado == 0),
                 ct);
 
         if (!usuarioValido)
@@ -61,7 +61,22 @@ public sealed class RelojAccesoService
                 x.Estado == "Aprobada" &&
                 x.Modalidad == "Remoto" &&
                 x.FechaInicio < fechaManana &&
-                x.FechaFin >= fechaHoy,
+                x.FechaFin >= fechaHoy &&
+                (!x.AusenciaId.HasValue ||
+                 _db.Ausencias.Any(a =>
+                    a.Id == x.AusenciaId.Value &&
+                    a.TipoAusenciaId == 14 &&
+                    a.Categoria == "SolicitudPermiso" &&
+                    a.EstadoJefeDirecto == "Aprobado" &&
+                    a.EstadoTH != "Rechazado" &&
+                    a.FechaInicio.HasValue &&
+                    a.FechaFin.HasValue &&
+                    a.FechaInicio.Value < fechaManana &&
+                    a.FechaFin.Value >= fechaHoy &&
+                    _db.Empleados.Any(e =>
+                        e.Id == a.EmpleadoId &&
+                        e.UserId == userId &&
+                        e.Deshabilitado == 0))),
                 ct);
     }
 }

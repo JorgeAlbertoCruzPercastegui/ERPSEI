@@ -22,6 +22,7 @@ public sealed partial class IndexModel
         public string Estado { get; set; } = "";
         public string Dispositivo { get; set; } = "";
         public string Validacion { get; set; } = "";
+        public string Oficina { get; set; } = "";
     }
 
     private bool PuedeConsultarChecadasUnificadas() =>
@@ -69,6 +70,12 @@ public sealed partial class IndexModel
                 CAST(c.FechaHora AS datetime2) AS FechaHora,
                 CAST(COALESCE(c.PunchState,N'') AS nvarchar(100)) AS Estado,
                 CAST(COALESCE(c.TerminalSn,N'') AS nvarchar(250)) AS Dispositivo,
+
+            CAST(COALESCE(
+                NULLIF(o.Nombre,N''),
+                NULLIF(c.TerminalAlias,N''),
+                N'Oficina no identificada'
+            ) AS nvarchar(500)) AS Oficina,
                 CAST(CASE WHEN vinc.EmpleadoId IS NOT NULL AND e.Id IS NOT NULL THEN N'Identidad vinculada' ELSE N'Identidad sin vinculación válida' END AS nvarchar(100)) AS Validacion
             FROM {bioChecadas} c
             OUTER APPLY (SELECT TOP(1) b.Nombre,b.Apellidos,b.Departamento FROM {bioEmpleados} b WHERE b.EmpCode=c.EmpCode ORDER BY b.Nombre,b.Apellidos,b.Departamento) b
@@ -81,6 +88,7 @@ public sealed partial class IndexModel
             ) vinc
             LEFT JOIN {empleados} e ON e.Id=vinc.EmpleadoId
             LEFT JOIN {areas} a ON a.Id=e.AreaId
+            LEFT JOIN dbo.Oficinas o ON o.Id=c.OficinaId
             WHERE c.FechaHora>=@Desde AND c.FechaHora<@FinLocal
             UNION ALL
             SELECT c.Id,
@@ -93,11 +101,20 @@ public sealed partial class IndexModel
                 CAST((c.FechaHoraUtc AT TIME ZONE 'UTC') AT TIME ZONE 'Central Standard Time (Mexico)' AS datetime2),
                 CAST(COALESCE(c.TipoMovimiento,N'') AS nvarchar(100)),
                 CAST(CONCAT(COALESCE(NULLIF(c.Origen,N''),N'INTRANET'),N' · ',COALESCE(j.Modalidad,N'')) AS nvarchar(250)),
+                            CAST(CASE
+                WHEN j.Modalidad = N'Remoto'
+                    THEN N'Home Office'
+                ELSE COALESCE(
+                    NULLIF(o.Nombre,N''),
+                    N'Oficina no identificada'
+                )
+            END AS nvarchar(500)),
                 CAST(COALESCE(c.EstadoValidacion,N'') AS nvarchar(100))
             FROM {checadas} c
             INNER JOIN {jornadas} j ON j.Id=c.JornadaId
             LEFT JOIN {empleados} e ON e.Id=j.EmpleadoId
             LEFT JOIN {areas} a ON a.Id=e.AreaId
+            LEFT JOIN dbo.Oficinas o ON o.Id=c.OficinaId
             WHERE c.FechaHoraUtc>=@InicioUtc AND c.FechaHoraUtc<@FinUtc
             """;
         var q = _db.Database.SqlQueryRaw<ChecadaUnificadaFila>(sql,
@@ -161,7 +178,15 @@ public sealed partial class IndexModel
             return BadRequest(new { success = false, message = "Periodo, filtros o paginación inválidos." });
         var q = ConsultaChecadasUnificadas(fechaInicio!.Value.Date, fechaFin!.Value.Date, empleado, departamento, origen);
         buscar = buscar?.Trim();
-        if (!string.IsNullOrEmpty(buscar)) q = q.Where(x => x.Nombre.Contains(buscar) || x.Codigo.Contains(buscar) || x.Departamento.Contains(buscar) || x.Dispositivo.Contains(buscar));
+        if (!string.IsNullOrEmpty(buscar))
+        {
+            q = q.Where(x =>
+                x.Nombre.Contains(buscar) ||
+                x.Codigo.Contains(buscar) ||
+                x.Departamento.Contains(buscar) ||
+                x.Dispositivo.Contains(buscar) ||
+                x.Oficina.Contains(buscar));
+        }
         var total = await q.CountAsync(ct);
         var paginas = Math.Max(1, (int)Math.Ceiling(total / (double)tamano));
         pagina = Math.Min(pagina, paginas);
@@ -189,6 +214,7 @@ public sealed partial class IndexModel
                 x.FechaHora,
                 x.Estado,
                 x.Dispositivo,
+                x.Oficina,
                 x.Validacion,
                 tipo = m?.Tipo ?? "SinClasificar",
                 cumplimiento = m?.Cumplimiento ?? "Por revisar",

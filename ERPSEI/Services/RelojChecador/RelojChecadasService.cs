@@ -1,5 +1,4 @@
-﻿
-using ERPSEI.Data;
+﻿using ERPSEI.Data;
 using ERPSEI.Data.Entities.RelojChecador;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -35,9 +34,10 @@ public sealed record RelojRegistroResultado(
 public sealed class RelojChecadasService
 {
     private readonly ApplicationDbContext _db;
-    private readonly RelojGeocercaService _geocercas;
     private readonly RelojEvidenciasService _evidencias;
     private readonly ILogger<RelojChecadasService> _logger;
+
+    private const double PrecisionRemotaMaxima = 1000;
 
     private static readonly string[] Secuencia =
     [
@@ -54,31 +54,55 @@ public sealed class RelojChecadasService
         ILogger<RelojChecadasService> logger)
     {
         _db = db;
-        _geocercas = geocercas;
         _evidencias = evidencias;
         _logger = logger;
+
+        // Se conserva el parámetro del constructor
+        // por compatibilidad con la integración existente.
+        // Las geocercas no intervienen en el registro HO.
     }
 
     public async Task<RelojRegistroResultado> RegistrarAsync(
         RelojRegistroSolicitud solicitud,
         CancellationToken ct = default)
     {
+        // =====================================================
+        // VALIDACIONES GENERALES
+        // =====================================================
+
         if (string.IsNullOrWhiteSpace(solicitud.UserId))
-            return Error("SESION_INVALIDA", "Sesión no válida.");
+        {
+            return Error(
+                "SESION_INVALIDA",
+                "Sesión no válida.");
+        }
 
         if (!Secuencia.Contains(solicitud.TipoMovimiento))
-            return Error("MOVIMIENTO_INVALIDO",
+        {
+            return Error(
+                "MOVIMIENTO_INVALIDO",
                 "El movimiento solicitado no es válido.");
+        }
 
         if (solicitud.IdempotencyKey == Guid.Empty)
-            return Error("SOLICITUD_INVALIDA",
+        {
+            return Error(
+                "SOLICITUD_INVALIDA",
                 "No se recibió el identificador del movimiento.");
+        }
 
         if (solicitud.Fotografia == null)
-            return Error("FOTO_REQUERIDA",
+        {
+            return Error(
+                "FOTO_REQUERIDA",
                 "Debes capturar una fotografía.");
+        }
 
         var ahoraUtc = DateTime.UtcNow;
+
+        // =====================================================
+        // VALIDACIÓN DE COORDENADAS
+        // =====================================================
 
         if (!double.IsFinite(solicitud.Latitud) ||
             !double.IsFinite(solicitud.Longitud) ||
@@ -89,59 +113,75 @@ public sealed class RelojChecadasService
             solicitud.Longitud > 180 ||
             solicitud.PrecisionMetros <= 0)
         {
-            return Error("UBICACION_INVALIDA",
+            return Error(
+                "UBICACION_INVALIDA",
                 "Las coordenadas recibidas no son válidas.");
         }
 
         var capturaUtc = solicitud.CapturadaUtc.Kind switch
         {
-            DateTimeKind.Utc => solicitud.CapturadaUtc,
-            DateTimeKind.Local => solicitud.CapturadaUtc.ToUniversalTime(),
+            DateTimeKind.Utc =>
+                solicitud.CapturadaUtc,
+
+            DateTimeKind.Local =>
+                solicitud.CapturadaUtc.ToUniversalTime(),
+
             _ => DateTime.SpecifyKind(
-                solicitud.CapturadaUtc, DateTimeKind.Utc)
+                solicitud.CapturadaUtc,
+                DateTimeKind.Utc)
         };
 
         if (solicitud.CapturadaUtc == default ||
             capturaUtc > ahoraUtc.AddSeconds(5) ||
             ahoraUtc - capturaUtc > TimeSpan.FromSeconds(15))
         {
-            return Error("UBICACION_CADUCADA",
+            return Error(
+                "UBICACION_CADUCADA",
                 "Obtén nuevamente tu ubicación.");
         }
 
-        // La transacción evita que un movimiento se confirme
-        // parcialmente en SQL Server.
+        // =====================================================
+        // TRANSACCIÓN
+        // =====================================================
+
         await using var transaccion =
             await _db.Database.BeginTransactionAsync(
-                IsolationLevel.Serializable, ct);
+                IsolationLevel.Serializable,
+                ct);
 
         RelojEvidenciaGuardada? archivoGuardado = null;
 
         try
         {
-            // Recuperar al empleado desde el usuario autenticado.
+            // =====================================================
+            // IDENTIFICAR AL COLABORADOR
+            // =====================================================
+
             var empleado = await _db.Empleados
                 .AsNoTracking()
-                .Where(x => x.UserId == solicitud.UserId)
+                .Where(x => x.UserId == solicitud.UserId && x.Deshabilitado == 0 && _db.Users.Any(u => u.Id == solicitud.UserId && !u.IsBanned && u.EmpleadoId == x.Id))
                 .Select(x => new
                 {
-                    x.Id,
-                    OficinaId = x.Oficina == null
-                        ? (int?)null
-                        : x.Oficina.Id
+                    x.Id
                 })
                 .FirstOrDefaultAsync(ct);
 
             if (empleado == null)
-                return Error("EMPLEADO_NO_VINCULADO",
+            {
+                return Error(
+                    "EMPLEADO_NO_VINCULADO",
                     "Tu cuenta no tiene un empleado asociado.");
+            }
 
-            // Solicitudes repetidas: devolver el registro
-            // existente, sin crear una segunda checada.
+            // =====================================================
+            // IDEMPOTENCIA
+            // =====================================================
+
             var existente = await _db.RC_Checadas
                 .AsNoTracking()
                 .Where(x =>
-                    x.IdempotencyKey == solicitud.IdempotencyKey)
+                    x.IdempotencyKey ==
+                    solicitud.IdempotencyKey)
                 .Select(x => new
                 {
                     x.Id,
@@ -154,9 +194,13 @@ public sealed class RelojChecadasService
 
             if (existente != null)
             {
-                if (existente.UserId != solicitud.UserId)
-                    return Error("SOLICITUD_DUPLICADA",
+                if (existente.UserId != solicitud.UserId ||
+                    existente.TipoMovimiento != solicitud.TipoMovimiento)
+                {
+                    return Error(
+                        "SOLICITUD_DUPLICADA",
                         "Identificador de solicitud no disponible.");
+                }
 
                 return new RelojRegistroResultado(
                     true,
@@ -168,6 +212,10 @@ public sealed class RelojChecadasService
                     FechaHoraUtc: existente.FechaHoraUtc);
             }
 
+            // =====================================================
+            // FECHA LOCAL MÉXICO
+            // =====================================================
+
             var zona = TimeZoneInfo.FindSystemTimeZoneById(
                 "America/Mexico_City");
 
@@ -177,6 +225,10 @@ public sealed class RelojChecadasService
 
             var siguienteDia = fechaLocal.AddDays(1);
 
+            // =====================================================
+            // HOME OFFICE AUTORIZADO
+            // =====================================================
+
             var permisoHO = await _db
                 .RC_AutorizacionesModalidades
                 .AsNoTracking()
@@ -185,69 +237,104 @@ public sealed class RelojChecadasService
                     x.Estado == "Aprobada" &&
                     x.Modalidad == "Remoto" &&
                     x.FechaInicio < siguienteDia &&
-                    x.FechaFin >= fechaLocal)
+                    x.FechaFin >= fechaLocal &&
+                (!x.AusenciaId.HasValue ||
+                 _db.Ausencias.Any(a =>
+                    a.Id == x.AusenciaId.Value &&
+                    a.TipoAusenciaId == 14 &&
+                    a.Categoria == "SolicitudPermiso" &&
+                    a.EstadoJefeDirecto == "Aprobado" &&
+                    a.EstadoTH != "Rechazado" &&
+                    a.FechaInicio.HasValue &&
+                    a.FechaFin.HasValue &&
+                    a.FechaInicio.Value < siguienteDia &&
+                    a.FechaFin.Value >= fechaLocal &&
+                    _db.Empleados.Any(e =>
+                        e.Id == a.EmpleadoId &&
+                        e.UserId == solicitud.UserId &&
+                        e.Deshabilitado == 0))))
                 .OrderByDescending(x => x.FechaInicio)
                 .FirstOrDefaultAsync(ct);
 
-            string modalidad;
-            string resultadoUbicacion;
-            decimal? distanciaMetros = null;
-
-            if (permisoHO != null)
+            if (permisoHO == null)
             {
-                modalidad = "Remoto";
-
-                // Umbral temporal de la fase piloto.
-                // No constituye verificación de domicilio.
-                if (solicitud.PrecisionMetros > 1000)
-                {
-                    return Error("PRECISION_REMOTA_INSUFICIENTE",
-                        "La ubicación de Home Office es demasiado imprecisa.");
-                }
-
-                resultadoUbicacion = "HO_AUTORIZADO";
-            }
-            else
-            {
-                modalidad = "Presencial";
-
-                if (!empleado.OficinaId.HasValue)
-                    return Error("OFICINA_NO_ASIGNADA",
-                        "No tienes una oficina asignada.");
-
-                var ubicacion = await _geocercas.ValidarAsync(
-                    empleado.OficinaId.Value,
-                    solicitud.Latitud,
-                    solicitud.Longitud,
-                    solicitud.PrecisionMetros,
-                    ct);
-
-                if (!ubicacion.Autorizado)
-                    return Error(ubicacion.Codigo,
-                        ubicacion.Mensaje);
-
-                resultadoUbicacion = "UBICACION_VALIDA";
-
-                if (ubicacion.DistanciaMetros.HasValue)
-                {
-                    distanciaMetros = Convert.ToDecimal(
-                        ubicacion.DistanciaMetros.Value);
-                }
+                return Error(
+                    "HO_NO_AUTORIZADO",
+                    "No tienes una autorización vigente de Home Office. " +
+                    "Para asistencia presencial utiliza el biométrico de tu oficina.");
             }
 
-            // Consultar la jornada abierta y los movimientos.
+            if (solicitud.PrecisionMetros > PrecisionRemotaMaxima)
+            {
+                return Error(
+                    "PRECISION_REMOTA_INSUFICIENTE",
+                    "La ubicación de Home Office es demasiado imprecisa. " +
+                    "Actualiza tu ubicación e inténtalo nuevamente.");
+            }
+
+            // No se requiere una oficina asignada
+            // ni se valida ninguna geocerca.
+
+            const string modalidad = "Remoto";
+
+            const string resultadoUbicacion = "HO_AUTORIZADO";
+
+            // =====================================================
+            // CONSULTAR JORNADA ABIERTA
+            // =====================================================
+
             var abiertas = await _db.RC_Jornadas
-                .Where(x => x.UserId == solicitud.UserId && x.Estado == "Abierta")
-                .Take(2).ToListAsync(ct);
-            if (abiertas.Count > 1) return Error("JORNADAS_ABIERTAS_MULTIPLES", "Existen varias jornadas abiertas. Solicita su regularización a Talento Humano.");
+                .Where(x =>
+                    x.UserId == solicitud.UserId &&
+                    x.Estado == "Abierta")
+                .Take(2)
+                .ToListAsync(ct);
+
+            if (abiertas.Count > 1)
+            {
+                return Error(
+                    "JORNADAS_ABIERTAS_MULTIPLES",
+                    "Existen varias jornadas abiertas. " +
+                    "Solicita su regularización a Talento Humano.");
+            }
+
             var jornada = abiertas.SingleOrDefault();
 
-            // No registrar movimientos actuales sobre una jornada de otra fecha.
-            if (jornada != null && TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(jornada.InicioUtc, DateTimeKind.Utc), zona).Date != fechaLocal)
-                return Error("JORNADA_ANTERIOR_ABIERTA", "Existe una jornada de un día anterior sin cerrar. Solicita su regularización a Talento Humano antes de registrar otra checada.");
+            if (jornada != null &&
+                jornada.Modalidad != "Remoto")
+            {
+                return Error(
+                    "MODALIDAD_NO_PERMITIDA",
+                    "Existe una jornada presencial abierta. " +
+                    "Solicita su regularización a Talento Humano.");
+            }
+
+            if (jornada != null)
+            {
+                var inicioJornadaLocal =
+                    TimeZoneInfo.ConvertTimeFromUtc(
+                        DateTime.SpecifyKind(
+                            jornada.InicioUtc,
+                            DateTimeKind.Utc),
+                        zona).Date;
+
+                if (inicioJornadaLocal != fechaLocal)
+                {
+                    return Error(
+                        "JORNADA_ANTERIOR_ABIERTA",
+                        "Existe una jornada de un día anterior sin cerrar. " +
+                        "Solicita su regularización a Talento Humano.");
+                }
+            }
+
+            // =====================================================
+            // VALIDAR SECUENCIA DE MOVIMIENTOS
+            // =====================================================
 
             var anteriores = jornada == null
+
                 ? new List<RC_Checada>()
+
                 : await _db.RC_Checadas
                     .AsNoTracking()
                     .Where(x =>
@@ -260,34 +347,51 @@ public sealed class RelojChecadasService
             var indice = anteriores.Count;
 
             if (indice >= Secuencia.Length)
-                return Error("JORNADA_INCONSISTENTE",
+            {
+                return Error(
+                    "JORNADA_INCONSISTENTE",
                     "La jornada ya tiene todos sus movimientos.");
+            }
+
+            if (!anteriores
+                .Select(x => x.TipoMovimiento)
+                .SequenceEqual(Secuencia.Take(indice)))
+            {
+                return Error(
+                    "SECUENCIA_INCONSISTENTE",
+                    "Los movimientos registrados requieren revisión de Talento Humano.");
+            }
 
             var siguiente = Secuencia[indice];
 
             if (solicitud.TipoMovimiento != siguiente)
             {
-                return Error("SECUENCIA_INVALIDA",
+                return Error(
+                    "SECUENCIA_INVALIDA",
                     $"El siguiente movimiento permitido es {siguiente}.");
             }
 
             if (anteriores.Count > 0 &&
                 ahoraUtc <= anteriores[^1].FechaHoraUtc)
             {
-                return Error("HORA_INVALIDA",
+                return Error(
+                    "HORA_INVALIDA",
                     "No fue posible establecer un orden válido de movimientos.");
             }
 
+            // =====================================================
+            // CREAR JORNADA SI NO EXISTE
+            // =====================================================
 
             if (jornada == null)
             {
-                // Evitar abrir una segunda jornada ordinaria
-                // si el colaborador ya cerró una iniciada hoy.
-                var inicioDiaUtc = TimeZoneInfo.ConvertTimeToUtc(
-                    fechaLocal, zona);
+                var inicioDiaUtc =
+                    TimeZoneInfo.ConvertTimeToUtc(
+                        fechaLocal, zona);
 
-                var finDiaUtc = TimeZoneInfo.ConvertTimeToUtc(
-                    siguienteDia, zona);
+                var finDiaUtc =
+                    TimeZoneInfo.ConvertTimeToUtc(
+                        siguienteDia, zona);
 
                 var yaCerroHoy = await _db.RC_Jornadas
                     .AsNoTracking()
@@ -306,7 +410,6 @@ public sealed class RelojChecadasService
                 }
 
                 jornada = new RC_Jornada
-
                 {
                     UserId = solicitud.UserId,
                     EmpleadoId = empleado.Id,
@@ -321,33 +424,54 @@ public sealed class RelojChecadasService
                 _db.RC_Jornadas.Add(jornada);
             }
 
-            // La fotografía se guarda después de validar
-            // el movimiento, nunca al abrir la cámara.
-            archivoGuardado = await _evidencias.GuardarAsync(
-                solicitud.Fotografia, ct);
+            // =====================================================
+            // GUARDAR EVIDENCIA FOTOGRÁFICA
+            // =====================================================
+
+            archivoGuardado =
+                await _evidencias.GuardarAsync(
+                    solicitud.Fotografia,
+                    ct);
+
+            // =====================================================
+            // REGISTRAR CHECADA HOME OFFICE
+            // =====================================================
 
             var checada = new RC_Checada
             {
                 Jornada = jornada,
-                UserId = solicitud.UserId,
-                TipoMovimiento = solicitud.TipoMovimiento,
 
-                // Las PWA seguirán identificadas como WEB
-                // hasta implementar un origen verificable.
+                UserId = solicitud.UserId,
+
+                TipoMovimiento =
+                    solicitud.TipoMovimiento,
+
                 Origen = "INTRANET_WEB",
 
                 FechaHoraUtc = ahoraUtc,
-                Latitud = Convert.ToDecimal(solicitud.Latitud),
-                Longitud = Convert.ToDecimal(solicitud.Longitud),
+
+                Latitud =
+                    Convert.ToDecimal(solicitud.Latitud),
+
+                Longitud =
+                    Convert.ToDecimal(solicitud.Longitud),
+
                 PrecisionMetros =
-                    Convert.ToDecimal(solicitud.PrecisionMetros),
-                OficinaId = modalidad == "Presencial"
-                    ? empleado.OficinaId
-                    : null,
-                DistanciaOficinaMetros = distanciaMetros,
-                ResultadoUbicacion = resultadoUbicacion,
+                    Convert.ToDecimal(
+                        solicitud.PrecisionMetros),
+
+                OficinaId = null,
+
+                DistanciaOficinaMetros = null,
+
+                ResultadoUbicacion =
+                    resultadoUbicacion,
+
                 EstadoValidacion = "Validada",
-                IdempotencyKey = solicitud.IdempotencyKey,
+
+                IdempotencyKey =
+                    solicitud.IdempotencyKey,
+
                 CreadoUtc = ahoraUtc
             };
 
@@ -356,71 +480,104 @@ public sealed class RelojChecadasService
             _db.RC_Evidencias.Add(new RC_Evidencia
             {
                 Checada = checada,
-                RutaPrivada = archivoGuardado.RutaPrivada,
-                HashSha256 = archivoGuardado.HashSha256,
-                TipoContenido = archivoGuardado.TipoContenido,
-                TamanoBytes = archivoGuardado.TamanoBytes,
-                CapturadaUtc = archivoGuardado.CapturadaUtc,
+
+                RutaPrivada =
+                    archivoGuardado.RutaPrivada,
+
+                HashSha256 =
+                    archivoGuardado.HashSha256,
+
+                TipoContenido =
+                    archivoGuardado.TipoContenido,
+
+                TamanoBytes =
+                    archivoGuardado.TamanoBytes,
+
+                CapturadaUtc =
+                    archivoGuardado.CapturadaUtc,
+
                 CreadoUtc = ahoraUtc
             });
 
+            // =====================================================
+            // CIERRE DE JORNADA
+            // =====================================================
+
             int? minutosEfectivos = null;
+
             bool requiereRevision = false;
 
             if (solicitud.TipoMovimiento == "Salida")
             {
-                // Secuencia: entrada, salida a comer,
-                // regreso de comer, salida.
-                var inicioComida = anteriores[1].FechaHoraUtc;
-                var regresoComida = anteriores[2].FechaHoraUtc;
+                var inicioComida =
+                    anteriores[1].FechaHoraUtc;
 
-                var transcurridos = ahoraUtc - jornada.InicioUtc;
-                var descanso = regresoComida - inicioComida;
-                var efectivos = transcurridos - descanso;
+                var regresoComida =
+                    anteriores[2].FechaHoraUtc;
+
+                var transcurridos =
+                    ahoraUtc - jornada.InicioUtc;
+
+                var descanso =
+                    regresoComida - inicioComida;
+
+                var efectivos =
+                    transcurridos - descanso;
 
                 minutosEfectivos = Math.Max(
-                    0, (int)Math.Floor(efectivos.TotalMinutes));
+                    0,
+                    (int)Math.Floor(
+                        efectivos.TotalMinutes));
 
                 requiereRevision =
-                    minutosEfectivos.Value < jornada.MinutosObjetivo;
+                    minutosEfectivos.Value <
+                    jornada.MinutosObjetivo;
 
                 jornada.Estado = "Cerrada";
+
                 jornada.FinUtc = ahoraUtc;
-                jornada.MinutosEfectivos = minutosEfectivos;
-                jornada.RequiereRevision = requiereRevision;
-                jornada.MotivoRevision = requiereRevision
-                    ? "JORNADA_MENOR_OBJETIVO"
-                    : null;
-                jornada.ActualizadoUtc = ahoraUtc;
+
+                jornada.MinutosEfectivos =
+                    minutosEfectivos;
+
+                jornada.RequiereRevision =
+                    requiereRevision;
+
+                jornada.MotivoRevision =
+                    requiereRevision
+
+                        ? "JORNADA_MENOR_OBJETIVO"
+
+                        : null;
             }
 
+            jornada.ActualizadoUtc = ahoraUtc;
 
             // =====================================================
-            // 1. GUARDAR JORNADA, CHECADA Y EVIDENCIA
+            // GUARDAR JORNADA, CHECADA Y EVIDENCIA
             // =====================================================
-            // La transacción SQL continúa abierta.
-            // SaveChanges genera los IDs definitivos,
-            // pero todavía no confirma la transacción.
 
             await _db.SaveChangesAsync(ct);
 
-            if (jornada.Id <= 0 || checada.Id <= 0)
+            if (jornada.Id <= 0 ||
+                checada.Id <= 0)
             {
                 throw new InvalidOperationException(
-                    "No fue posible obtener los identificadores " +
-                    "de la jornada y la checada registradas.");
+                    "No fue posible obtener los identificadores de registro.");
             }
 
             // =====================================================
-            // 2. REGISTRAR AUDITORÍA CON REFERENCIAS REALES
+            // AUDITORÍA
             // =====================================================
 
-            var auditoria = new RC_Auditoria
+            _db.RC_Auditoria.Add(new RC_Auditoria
             {
                 ActorUserId = solicitud.UserId,
+
                 AfectadoUserId = solicitud.UserId,
 
                 Accion = "CHECADA_REGISTRAR",
+
                 Resultado = "CORRECTO",
 
                 CodigoDetalle =
@@ -428,20 +585,17 @@ public sealed class RelojChecadasService
                     $"MODALIDAD:{modalidad}",
 
                 JornadaId = jornada.Id,
+
                 ChecadaId = checada.Id,
 
                 FechaUtc = ahoraUtc
-            };
-
-            _db.RC_Auditoria.Add(auditoria);
+            });
 
             await _db.SaveChangesAsync(ct);
 
             // =====================================================
-            // 3. CONFIRMAR LA OPERACIÓN COMPLETA
+            // CONFIRMAR OPERACIÓN
             // =====================================================
-            // Si cualquiera de los dos SaveChanges falla,
-            // el catch revierte la transacción completa.
 
             await transaccion.CommitAsync(ct);
 
@@ -462,8 +616,9 @@ public sealed class RelojChecadasService
             await transaccion.RollbackAsync(
                 CancellationToken.None);
 
-            // Compensación: si SQL no confirma la operación,
-            // eliminar la fotografía que se había guardado.
+            // Eliminar evidencia huérfana cuando
+            // la operación no fue confirmada.
+
             if (archivoGuardado != null)
             {
                 try
@@ -474,7 +629,8 @@ public sealed class RelojChecadasService
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex,
+                    _logger.LogError(
+                        ex,
                         "No se pudo limpiar una evidencia huérfana.");
                 }
             }
@@ -482,8 +638,10 @@ public sealed class RelojChecadasService
             _logger.LogError(
                 "Falló el registro de una checada.");
 
-            return Error("REGISTRO_NO_COMPLETADO",
-                "No fue posible registrar el movimiento. Inténtalo nuevamente.");
+            return Error(
+                "REGISTRO_NO_COMPLETADO",
+                "No fue posible registrar el movimiento. " +
+                "Inténtalo nuevamente.");
         }
     }
 
@@ -492,6 +650,8 @@ public sealed class RelojChecadasService
         string mensaje)
     {
         return new RelojRegistroResultado(
-            false, codigo, mensaje);
+            false,
+            codigo,
+            mensaje);
     }
 }

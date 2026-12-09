@@ -11,6 +11,62 @@ public static class RelojChecadorModelConfiguration
 {
     public static void Configurar(ModelBuilder modelBuilder)
     {
+
+        // =====================================================
+        // CATÁLOGO DE TERMINALES BIOMÉTRICAS BIOTIME
+        // =====================================================
+
+        modelBuilder.Entity<RC_TerminalBioTime>(e =>
+        {
+            e.ToTable("RC_TerminalesBioTime", "dbo");
+
+            e.HasKey(x => x.Id);
+
+            e.Property(x => x.TerminalSn)
+                .HasMaxLength(100)
+                .IsRequired();
+
+            e.Property(x => x.NombreTerminal)
+                .HasMaxLength(150);
+
+            e.Property(x => x.ModeloTerminal)
+                .HasMaxLength(150);
+
+            e.Property(x => x.CodigoAreaBioTime)
+                .HasMaxLength(100);
+
+            e.Property(x => x.NombreAreaBioTime)
+                .HasMaxLength(150);
+
+            e.Property(x => x.Activo)
+                .IsRequired()
+                .HasDefaultValue(true);
+
+            e.Property(x => x.CreadoUtc)
+                .IsRequired()
+                .HasDefaultValueSql("SYSUTCDATETIME()");
+
+            e.Property(x => x.ActualizadoPorUserId)
+                .HasMaxLength(450);
+
+            // Evitar terminales duplicadas.
+            e.HasIndex(x => x.TerminalSn)
+                .IsUnique()
+                .HasDatabaseName(
+                    "UX_RC_TerminalesBioTime_TerminalSn");
+
+            // Facilitar consultas por oficina.
+            e.HasIndex(x => x.OficinaId)
+                .HasDatabaseName(
+                    "IX_RC_TerminalesBioTime_OficinaId");
+
+            // Relación con el catálogo de oficinas.
+            e.HasOne<Oficina>()
+                .WithMany()
+                .HasForeignKey(x => x.OficinaId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<RC_OficinaGeocerca>(e =>
         {
             e.ToTable("RC_OficinasGeocercas");

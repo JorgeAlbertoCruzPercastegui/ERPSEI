@@ -76,7 +76,7 @@
         $('bioTablaEstado').textContent = mensaje;
         const tr = document.createElement('tr');
         const td = document.createElement('td');
-        td.colSpan = 6;
+        td.colSpan = 7;
         td.className = 'text-center text-muted py-4';
         td.textContent = mensaje;
         tr.appendChild(td);
@@ -150,55 +150,230 @@
     }
 
     async function cargarTabla() {
+
         if (!fechasValidas()) return;
+
         tablaController?.abort();
-        const current = tablaController = new AbortController();
-        $('bioTablaEstado').textContent = 'Consultando checadas...';
+
+        const current =
+            tablaController = new AbortController();
+
+        $('bioTablaEstado').textContent =
+            'Consultando checadas...';
+
         try {
-            const q = params({ ...filtrosUnificados(), buscar: $('bioBuscar').value.trim(), pagina: paginaActual, tamano: $('bioTamano').value });
-            const r = await fetch(`?handler=ChecadasUnificadas&${q}`, { signal: current.signal, headers: { Accept: 'application/json' }, cache: 'no-store' });
-            const d = await r.json();
-            if (!r.ok || !d.success) throw Error(d.message || 'Error consultando checadas');
-            if (current !== tablaController || current.signal.aborted) return;
-            paginaActual = d.pagina;
-            const tbody = $('bioTabla');
-            tbody.replaceChildren();
-            if (!d.registros.length) {
-                const tr = document.createElement('tr'), td = document.createElement('td');
-                td.colSpan = 6; td.className = 'text-center text-muted py-4'; td.textContent = 'Sin checadas para los filtros seleccionados'; tr.append(td); tbody.append(tr);
-            }
-            for (const x of d.registros) {
-                const fh = fechaHora(x.fechaHora), tr = document.createElement('tr');
-                const digital = x.fuente === 'INTRANET';
-                const nombres = { Entrada: 'Entrada', SalidaComer: 'Salida a comer', RegresoComer: 'Regreso de comer', Salida: 'Salida laboral' };
-                const valores = [`${x.nombre || 'Sin nombre'} (${x.codigo})`, fh.fecha, fh.hora,
-                    (nombres[x.tipo] || 'Sin clasificar') + (x.propuesta ? ' (propuesto)' : ''),
-                    digital ? 'Reloj Checador' : 'Biométrico', x.cumplimiento || 'Por revisar'];
-                for (const [i, value] of valores.entries()) {
-                    const td = document.createElement('td'); td.textContent = value;
-                    if (i === 5) td.classList.add(value.startsWith('A tiempo') ? 'bio-cumple' : value.includes('potencial') ? 'bio-retardo' : value === 'Por revisar' ? 'bio-revision' : 'bio-registrada');
-                    if (i === 3) td.title = `Original: ${x.estado || '—'} · ${x.dispositivo || '—'} · ${x.validacion || '—'}`;
-                    tr.append(td);
+
+            const q = params({
+                ...filtrosUnificados(),
+                buscar: $('bioBuscar').value.trim(),
+                pagina: paginaActual,
+                tamano: $('bioTamano').value
+            });
+
+            const r = await fetch(
+                `?handler=ChecadasUnificadas&${q}`,
+                {
+                    signal: current.signal,
+                    headers: {
+                        Accept: 'application/json'
+                    },
+                    cache: 'no-store'
                 }
+            );
+
+            const d = await r.json();
+
+            if (!r.ok || !d.success)
+                throw Error(
+                    d.message ||
+                    'Error consultando checadas'
+                );
+
+            if (
+                current !== tablaController ||
+                current.signal.aborted
+            ) return;
+
+            paginaActual = d.pagina;
+
+            const tbody = $('bioTabla');
+
+            tbody.replaceChildren();
+
+            if (!d.registros.length) {
+
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+
+                td.colSpan = 7;
+
+                td.className =
+                    'text-center text-muted py-4';
+
+                td.textContent =
+                    'Sin checadas para los filtros seleccionados';
+
+                tr.append(td);
                 tbody.append(tr);
             }
-            const desde = d.total === 0 ? 0 : (d.pagina - 1) * d.tamano + 1;
-            const hasta = Math.min(d.total, d.pagina * d.tamano);
-            $('bioTablaEstado').textContent = `${num(d.total)} checadas encontradas`;
-            $('bioInfoPagina').textContent = `Mostrando ${num(desde)}–${num(hasta)} de ${num(d.total)}`;
-            $('bioNumeroPagina').textContent = `${d.pagina} / ${d.paginas}`;
-            $('bioAnterior').disabled = d.pagina <= 1;
-            $('bioSiguiente').disabled = d.pagina >= d.paginas;
+
+            const nombres = {
+                Entrada: 'Entrada',
+                SalidaComer: 'Salida a comer',
+                RegresoComer: 'Regreso de comer',
+                Salida: 'Salida laboral'
+            };
+
+            for (const x of d.registros) {
+
+                const fh = fechaHora(x.fechaHora);
+
+                const tr =
+                    document.createElement('tr');
+
+                const digital =
+                    x.fuente === 'INTRANET';
+
+                const valores = [
+
+                    `${x.nombre || 'Sin nombre'} (${x.codigo})`,
+
+                    fh.fecha,
+
+                    fh.hora,
+
+                    (nombres[x.tipo] || 'Sin clasificar') +
+                    (x.propuesta ? ' (propuesto)' : ''),
+
+                    digital
+                        ? 'Reloj Checador'
+                        : 'Biométrico',
+
+                    x.oficina || 'Oficina no identificada',
+
+                    x.cumplimiento || 'Por revisar'
+                ];
+
+                for (const [i, value] of valores.entries()) {
+
+                    const td =
+                        document.createElement('td');
+
+                    td.textContent = value;
+
+                    if (i === 3) {
+
+                        td.title =
+                            `Original: ${x.estado || '—'} · ` +
+                            `${x.dispositivo || '—'} · ` +
+                            `${x.validacion || '—'}`;
+                    }
+
+                    if (i === 5) {
+
+                        if (value === 'Home Office') {
+
+                            td.classList.add(
+                                'fw-semibold',
+                                'text-primary'
+                            );
+
+                        } else if (
+                            value === 'Oficina no identificada'
+                        ) {
+
+                            td.classList.add('text-muted');
+
+                        } else {
+
+                            td.classList.add('fw-semibold');
+                        }
+                    }
+
+                    if (i === 6) {
+
+                        td.classList.add(
+
+                            value.startsWith('A tiempo')
+                                ? 'bio-cumple'
+
+                                : value.includes('potencial')
+                                    ? 'bio-retardo'
+
+                                    : value === 'Por revisar'
+                                        ? 'bio-revision'
+
+                                        : 'bio-registrada'
+                        );
+                    }
+
+                    tr.append(td);
+                }
+
+                tbody.append(tr);
+            }
+
+            const desde = d.total === 0
+                ? 0
+                : (d.pagina - 1) * d.tamano + 1;
+
+            const hasta = Math.min(
+                d.total,
+                d.pagina * d.tamano
+            );
+
+            $('bioTablaEstado').textContent =
+                `${num(d.total)} checadas encontradas`;
+
+            $('bioInfoPagina').textContent =
+                `Mostrando ${num(desde)}–${num(hasta)} de ${num(d.total)}`;
+
+            $('bioNumeroPagina').textContent =
+                `${d.pagina} / ${d.paginas}`;
+
+            $('bioAnterior').disabled =
+                d.pagina <= 1;
+
+            $('bioSiguiente').disabled =
+                d.pagina >= d.paginas;
+
         } catch (e) {
-            if (e.name !== 'AbortError' && current === tablaController) {
+
+            if (
+                e.name !== 'AbortError' &&
+                current === tablaController
+            ) {
+
                 console.error('BioTime checadas:', e);
-                $('bioTablaEstado').textContent = 'Error al consultar';
-                const tr = document.createElement('tr'), td = document.createElement('td');
-                td.colSpan = 6; td.className = 'text-center text-danger py-4'; td.textContent = 'No fue posible cargar las checadas.'; tr.append(td); $('bioTabla').replaceChildren(tr);
+
+                $('bioTablaEstado').textContent =
+                    'Error al consultar';
+
+                const tr =
+                    document.createElement('tr');
+
+                const td =
+                    document.createElement('td');
+
+                td.colSpan = 7;
+
+                td.className =
+                    'text-center text-danger py-4';
+
+                td.textContent =
+                    'No fue posible cargar las checadas.';
+
+                tr.append(td);
+
+                $('bioTabla').replaceChildren(tr);
+
                 throw e;
             }
+
         } finally {
-            if (current === tablaController) tablaController = null;
+
+            if (current === tablaController)
+                tablaController = null;
         }
     }
 

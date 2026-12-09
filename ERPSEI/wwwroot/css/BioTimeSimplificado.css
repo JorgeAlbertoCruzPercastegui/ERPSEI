@@ -1,0 +1,76 @@
+﻿/* =====================================================
+   INTRANET - BIOTIME
+   SIMPLIFICACIÓN DEL MÓDULO DE ASISTENCIAS
+   ===================================================== */
+
+/* Ocultar herramientas operativas y técnicas
+   sin eliminar sus componentes ni dependencias JS. */
+
+.biotime-analytics [data-bio-tab="incidencias"],
+.biotime-analytics #bioPaneIncidencias,
+.biotime-analytics #bioGrupoConfiguracion,
+.biotime-analytics #bioGrupoRevision,
+.biotime-analytics #bioGrupoConciliacion,
+.biotime-analytics #bioGrupoResolucion,
+.biotime-analytics #bioGrupoIncidencias,
+.biotime-analytics #bioGrupoPuntualidad,
+.biotime-analytics #bioGrupoCalendario {
+    display: none !important;
+}
+
+/* Mantener navegación principal simplificada. */
+
+.biotime-analytics #bioTabs {
+    gap: .65rem;
+}
+
+    .biotime-analytics #bioTabs .biotime-analytics-tab {
+        min-width: 145px;
+        justify-content: center;
+    }
+
+/* Mejorar presentación de los indicadores. */
+
+.biotime-analytics .biotime-kpi-card {
+    height: 100%;
+    min-height: 110px;
+}
+
+/* Mantener las tablas adaptables. */
+
+.biotime-analytics .table-responsive {
+    overflow-x: auto;
+}
+
+.biotime-analytics .table th {
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+/* El estado de cada pestaña sigue siendo
+   administrado por el JavaScript existente. */
+
+.biotime-analytics [data-bio-pane][hidden] {
+    display: none !important;
+}
+
+/* Adaptación móvil. */
+
+@media (max-width: 575.98px) {
+    .biotime-analytics #bioTabs {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: .35rem;
+    }
+
+        .biotime-analytics #bioTabs .biotime-analytics-tab {
+            min-width: 0;
+            width: 100%;
+            padding: .75rem .35rem;
+            font-size: .78rem;
+        }
+
+    .biotime-analytics .biotime-kpi-card {
+        min-height: 90px;
+    }
+}

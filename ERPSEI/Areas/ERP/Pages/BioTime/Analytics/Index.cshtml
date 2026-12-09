@@ -26,6 +26,8 @@
           asp-append-version="true" />
 
     <link rel="stylesheet" href="~/css/RelojChecadorContraste.css" asp-append-version="true" />
+
+    <link rel="stylesheet" href="~/css/BioTimeSimplificado.css" asp-append-version="true" />
 }
 
 <div class="container-fluid biotime-analytics py-4">
@@ -46,11 +48,37 @@
         </div>
     </div>
 
-    <nav class="biotime-analytics-tabs mb-4 d-flex flex-wrap gap-2" aria-label="Secciones de asistencia" id="bioTabs">
-        <button class="biotime-analytics-tab active" data-bio-tab="dashboard" type="button" aria-pressed="true"><i class="bi bi-speedometer2 me-1"></i>Asistencia</button>
-        <button class="biotime-analytics-tab" data-bio-tab="incidencias" type="button" aria-pressed="false"><i class="bi bi-clipboard-check me-1"></i>Incidencias y revisión</button>
-        <button class="biotime-analytics-tab" data-bio-tab="reportes" type="button" aria-pressed="false"><i class="bi bi-file-earmark-excel me-1"></i>Reportes</button>
-        <button class="biotime-analytics-tab" data-bio-tab="administracion" type="button" aria-pressed="false"><i class="bi bi-gear me-1"></i>Administración</button>
+    <nav class="biotime-analytics-tabs mb-4 d-flex flex-wrap gap-2"
+         aria-label="Secciones de asistencia"
+         id="bioTabs">
+
+        <button class="biotime-analytics-tab active"
+                data-bio-tab="dashboard"
+                type="button"
+                aria-pressed="true">
+            <i class="bi bi-speedometer2 me-1"></i>
+            Asistencia
+        </button>
+
+        <button class="biotime-analytics-tab"
+                data-bio-tab="incidencias"
+                type="button"
+                aria-pressed="false"
+                hidden>
+            <i class="bi bi-clipboard-check me-1"></i>
+            Incidencias y revisión
+        </button>
+
+        <button class="biotime-analytics-tab"
+                data-bio-tab="reportes"
+                type="button"
+                aria-pressed="false">
+            <i class="bi bi-file-earmark-excel me-1"></i>
+            Reportes
+        </button>
+
+        <button class="biotime-analytics-tab" data-bio-tab="administracion" type="button" aria-pressed="false"><i class="bi bi-gear me-1"></i>Configuración</button>
+
     </nav>
 
     <div class="card biotime-analytics-filter-card mb-4" id="bioFiltrosGlobales">
@@ -126,7 +154,7 @@
                         <label for="bioBuscar" class="form-label">Buscar registro</label>
                         <div class="input-group">
                             <span class="input-group-text"><i class="bi bi-search"></i></span>
-                            <input id="bioBuscar" type="search" class="form-control" placeholder="Nombre, código, departamento o dispositivo" autocomplete="off" />
+                            <input id="bioBuscar" type="search" class="form-control" placeholder="Nombre, código, departamento u oficina" autocomplete="off" />
                         </div>
                     </div>
                     <div class="col-lg-3 col-md-6">
@@ -146,9 +174,23 @@
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
-                        <thead><tr><th>Colaborador</th><th>Fecha</th><th>Hora México</th><th>Movimiento</th><th>Origen</th><th>Cumplimiento</th></tr></thead>
+                        <thead>
+                            <tr>
+                                <th>Colaborador</th>
+                                <th>Fecha</th>
+                                <th>Hora México</th>
+                                <th>Movimiento</th>
+                                <th>Origen</th>
+                                <th>Oficina / ubicación</th>
+                                <th>Cumplimiento</th>
+                            </tr>
+                        </thead>
                         <tbody id="bioTabla">
-                            <tr><td colspan="6" class="text-center text-muted py-4">Selecciona ambas fechas para consultar información.</td></tr>
+                            <tr>
+                                <td colspan="7" class="text-center text-muted py-4">
+                                    Selecciona ambas fechas para consultar información.
+                                </td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -420,10 +462,13 @@
 </details>
 
 <details id="bioGrupoConfiguracion" class="bio-group mb-3">
-    <summary>Geocercas y autorizaciones Home Office</summary><div class="bio-group-content">
+    <summary>Autorizaciones Home Office</summary><div class="bio-group-content">
 
 
-    <div class="card biotime-analytics-panel mb-4">
+    <div class="card biotime-analytics-panel mb-4 d-none"
+         id="bioPanelGeocercasOficinas"
+         hidden
+         aria-hidden="true">
         <div class="card-header">
             <strong>
                 <i class="bi bi-geo-alt-fill me-2"></i>

@@ -1,0 +1,52 @@
+﻿@page
+@model ERPSEI.Areas.ERP.Pages.BioTime.BioTimeDiagnosticoModel
+
+@{
+    ViewData["Title"] = "Diagnóstico BioTime";
+}
+
+<div class="container-fluid py-4">
+
+    <div class="card border-0 shadow-sm">
+
+        <div class="card-header bg-primary text-white">
+
+            <h5 class="mb-0">
+                <i class="bi bi-fingerprint me-2"></i>
+                Diagnóstico BioTime Cloud 2.0
+            </h5>
+
+        </div>
+
+        <div class="card-body">
+
+            <div class="alert alert-info">
+
+                <strong>INTRANET</strong>
+
+                — Diagnóstico temporal de terminales
+                biométricas y oficinas.
+
+                Esta consulta no modifica información
+                de la base de datos.
+
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Model.Error))
+            {
+                <div class="alert alert-danger">
+                    @Model.Error
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(Model.Resultado))
+            {
+                <pre class="bg-light text-dark border rounded p-3"
+                     style="white-space:pre-wrap;overflow-wrap:anywhere;">@Model.Resultado</pre>
+            }
+
+        </div>
+
+    </div>
+
+</div>

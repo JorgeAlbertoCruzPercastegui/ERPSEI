@@ -1,5 +1,4 @@
-﻿
-using ERPSEI.Data;
+﻿using ERPSEI.Data;
 using ERPSEI.Services.RelojChecador;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -398,7 +397,22 @@ public sealed class IndexModel : PageModel
                 x.Modalidad == "Remoto" &&
                 x.Estado == "Aprobada" &&
                 x.FechaInicio < diaSiguiente &&
-                x.FechaFin >= fechaLocal)
+                x.FechaFin >= fechaLocal &&
+                (!x.AusenciaId.HasValue ||
+                 _db.Ausencias.Any(a =>
+                    a.Id == x.AusenciaId.Value &&
+                    a.TipoAusenciaId == 14 &&
+                    a.Categoria == "SolicitudPermiso" &&
+                    a.EstadoJefeDirecto == "Aprobado" &&
+                    a.EstadoTH != "Rechazado" &&
+                    a.FechaInicio.HasValue &&
+                    a.FechaFin.HasValue &&
+                    a.FechaInicio.Value < diaSiguiente &&
+                    a.FechaFin.Value >= fechaLocal &&
+                    _db.Empleados.Any(e =>
+                        e.Id == a.EmpleadoId &&
+                        e.UserId == userId &&
+                        e.Deshabilitado == 0))))
             .OrderByDescending(x => x.FechaInicio)
             .Select(x => new
             {
@@ -679,7 +693,22 @@ public sealed class IndexModel : PageModel
                 x.Estado == "Aprobada" &&
                 x.Modalidad == "Remoto" &&
                 x.FechaInicio < diaSiguiente &&
-                x.FechaFin >= fechaLocal)
+                x.FechaFin >= fechaLocal &&
+                (!x.AusenciaId.HasValue ||
+                 _db.Ausencias.Any(a =>
+                    a.Id == x.AusenciaId.Value &&
+                    a.TipoAusenciaId == 14 &&
+                    a.Categoria == "SolicitudPermiso" &&
+                    a.EstadoJefeDirecto == "Aprobado" &&
+                    a.EstadoTH != "Rechazado" &&
+                    a.FechaInicio.HasValue &&
+                    a.FechaFin.HasValue &&
+                    a.FechaInicio.Value < diaSiguiente &&
+                    a.FechaFin.Value >= fechaLocal &&
+                    _db.Empleados.Any(e =>
+                        e.Id == a.EmpleadoId &&
+                        e.UserId == userId &&
+                        e.Deshabilitado == 0))))
             .OrderByDescending(x => x.FechaInicio)
             .FirstOrDefaultAsync(ct);
 
@@ -709,50 +738,24 @@ public sealed class IndexModel : PageModel
                 autorizado = true,
                 modalidad = "Remoto",
                 codigo = "HO_AUTORIZADO",
-                message = "Home Office autorizado. Ubicación recibida correctamente; no necesitas estar cerca de Polanco.",
+                message = "Home Office autorizado. Ubicación recibida correctamente.",
                 precisionMetros = input.PrecisionMetros,
                 distanciaMetros = (double?)null,
                 radioPermitidoMetros = (int?)null
             });
         }
 
-        // =================================================
-        // PRESENCIAL
-        // =================================================
-        // El flujo se conserva para una futura modalidad
-        // presencial habilitada. Con la política actual
-        // de acceso, sin HO vigente el endpoint devuelve
-        // 403 antes de llegar a este punto.
-        if (!empleado.OficinaId.HasValue)
-        {
-            return BadRequest(new
-            {
-                success = false,
-                autorizado = false,
-                codigo = "OFICINA_NO_ASIGNADA",
-                message = "No tienes una oficina asignada."
-            });
-        }
-
-        var resultado = await _geocercas.ValidarAsync(
-            empleado.OficinaId.Value,
-            input.Latitud,
-            input.Longitud,
-            input.PrecisionMetros,
-            ct);
-
         return new JsonResult(new
         {
-            success = true,
-            autorizado = resultado.Autorizado,
-            modalidad = "Presencial",
-            codigo = resultado.Codigo,
-            message = resultado.Mensaje,
-            distanciaMetros = resultado.DistanciaMetros,
-            precisionMetros = resultado.PrecisionMetros,
-            radioPermitidoMetros =
-                resultado.RadioPermitidoMetros
-        });
+            success = false,
+            autorizado = false,
+            codigo = "HO_NO_AUTORIZADO",
+            message = "No tienes una autorización vigente de Home Office. Para asistencia presencial utiliza el biométrico de tu oficina."
+        })
+        {
+            StatusCode = StatusCodes.Status403Forbidden
+        };
+
     }
 
     // =====================================================
@@ -780,6 +783,9 @@ public sealed class IndexModel : PageModel
         {
             return AccesoDenegado();
         }
+
+        if (!ModelState.IsValid)
+            return BadRequest(new { success = false, codigo = "SOLICITUD_INVALIDA", message = "Los datos de la checada no son válidos." });
 
         if (input.Fotografia == null)
         {

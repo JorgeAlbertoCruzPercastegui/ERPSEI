@@ -2,6 +2,7 @@
      id="rcAsistenciaDashboard">
 
     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+
         <strong>
             <i class="bi bi-speedometer2 me-2"></i>
             Asistencia consolidada INTRANET + BioTime
@@ -10,203 +11,340 @@
         <span class="badge text-bg-secondary">
             Evaluación preliminar
         </span>
+
     </div>
 
     <div class="card-body">
 
         <p class="text-muted small mb-4">
-            Consulta jornadas con actividad registrada
-            en el reloj digital o biométrico.
-            Los resultados son informativos y están
-            sujetos a revisión de Talento Humano.
+            Consulta la actividad de los colaboradores,
+            las jornadas registradas y los días sin checadas
+            en INTRANET y BioTime.
+            Los resultados están sujetos a revisión de
+            Talento Humano.
         </p>
 
-        <div class="row g-3 align-items-end mb-4">
+        @* =====================================================
+           FILTROS DE CONSULTA
+           ===================================================== *@
 
-            <div class="col-xl-2 col-md-4">
-                <label for="rcAdInicio" class="form-label">
-                    Fecha inicial
-                </label>
-                <input id="rcAdInicio"
-                       class="form-control"
-                       type="date" />
-            </div>
-
-            <div class="col-xl-2 col-md-4">
-                <label for="rcAdFin" class="form-label">
-                    Fecha final
-                </label>
-                <input id="rcAdFin"
-                       class="form-control"
-                       type="date" />
-            </div>
-
-            <div class="col-xl-2 col-md-4">
-                <label for="rcAdEmpleado" class="form-label">
-                    ID empleado
-                </label>
-                <input id="rcAdEmpleado"
-                       class="form-control"
-                       type="number"
-                       min="1"
-                       step="1"
-                       placeholder="Todos" />
-            </div>
-
-            <div class="col-xl-3 col-md-6">
-                <label for="rcAdBuscar" class="form-label">
-                    Buscar colaborador
-                </label>
-                <input id="rcAdBuscar"
-                       class="form-control"
-                       type="search"
-                       maxlength="100"
-                       placeholder="Nombre del colaborador" />
-            </div>
-
-            <div class="col-xl-3 col-md-6">
-                <button id="rcAdConsultar"
-                        class="btn btn-primary w-100"
-                        type="button">
-                    <i class="bi bi-search me-1"></i>
-                    Consultar asistencia
-                </button>
-            </div>
-
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+            <span class="small text-muted">Utiliza las fechas, área y colaborador seleccionados en la parte superior. Evaluación de hasta siete días.</span>
+            <button id="rcAdConsultar" class="btn btn-primary" type="button">
+                <i class="bi bi-search me-1"></i> Evaluar asistencia
+            </button>
         </div>
 
         <div id="rcAdMensaje"
              class="alert alert-info small"
              role="status"
              aria-live="polite">
+
             Selecciona un periodo de hasta siete días.
+
         </div>
+
+        @* =====================================================
+           INDICADORES GENERALES
+           ===================================================== *@
 
         <div class="row g-3 mb-4">
 
             <div class="col-xl-3 col-md-6">
-                <div class="rc-admin-kpi rc-ad-kpi">
-                    <span>Jornadas evaluadas</span>
+
+                <div class="rc-admin-kpi rc-ad-kpi h-100">
+
+                    <span>Jornadas consultadas</span>
+
                     <strong id="rcAdTotal">0</strong>
+
                     <small>En todo el periodo filtrado</small>
+
                 </div>
+
             </div>
 
             <div class="col-xl-3 col-md-6">
-                <div class="rc-admin-kpi rc-ad-kpi">
+
+                <div class="rc-admin-kpi rc-ad-kpi h-100">
+
                     <span>Completas preliminares</span>
-                    <strong id="rcAdCompletas">0</strong>
-                    <small>Solo página actual</small>
+
+                    <strong id="rcAdCompletas"
+                            class="text-success">
+                        0
+                    </strong>
+
+                    <small>En todo el periodo filtrado</small>
+
                 </div>
+
             </div>
 
             <div class="col-xl-3 col-md-6">
-                <div class="rc-admin-kpi rc-ad-kpi">
+
+                <div class="rc-admin-kpi rc-ad-kpi h-100">
+
                     <span>Jornadas para revisar</span>
-                    <strong id="rcAdRevision">0</strong>
-                    <small>Solo página actual</small>
+
+                    <strong id="rcAdRevision">
+                        0
+                    </strong>
+
+                    <small>En todo el periodo filtrado</small>
+
                 </div>
+
             </div>
 
             <div class="col-xl-3 col-md-6">
-                <div class="rc-admin-kpi rc-ad-kpi">
+
+                <div class="rc-admin-kpi rc-ad-kpi h-100">
+
                     <span>Movimientos pendientes</span>
-                    <strong id="rcAdPendientes">0</strong>
+
+                    <strong id="rcAdPendientes">
+                        0
+                    </strong>
+
                     <small>Solo página actual</small>
+
                 </div>
+
             </div>
 
         </div>
+
+        @* =====================================================
+           GRÁFICA DE ACTIVIDAD
+           ===================================================== *@
+
+        <div class="card border-0 shadow-sm mb-4">
+
+            <div class="card-header bg-transparent">
+
+                <strong>
+
+                    <i class="bi bi-bar-chart-line me-2"></i>
+                    Cumplimiento preliminar por día
+
+                </strong>
+
+            </div>
+
+            <div class="card-body">
+
+                <div class="row g-3 mb-4">
+
+                    <div class="col-md-6">
+
+                        <div class="rc-admin-kpi h-100">
+
+                            <span>
+                                Jornadas completas sin desviaciones
+                            </span>
+
+                            <strong id="rcAdConChecadas"
+                                    class="text-success">
+                                0
+                            </strong>
+
+                            <small>
+                                En todo el periodo seleccionado
+                            </small>
+
+                        </div>
+
+                    </div>
+
+                    <div class="col-md-6">
+
+                        <div class="rc-admin-kpi h-100">
+
+                            <span>
+                                Jornadas laborables sin checadas
+                            </span>
+
+                            <strong id="rcAdSinChecadas"
+                                    class="text-warning">
+                                0
+                            </strong>
+
+                            <small>
+                                Sin justificación identificada; requiere revisión
+                            </small>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div id="rcAdResumenGlobal" class="small mb-3" role="status"></div>
+
+                <div class="position-relative"
+                     style="height: 280px;">
+
+                    <canvas id="rcAdChart"
+                            role="img"
+                            aria-label="Gráfica de clasificación preliminar de asistencia">
+                    </canvas>
+
+                </div>
+
+                <p class="small text-muted mt-3 mb-0">
+
+                    Los resultados se basan en el catálogo y los horarios actuales.
+                    La ausencia de checadas no representa
+                    automáticamente una falta laboral.
+                    Deben considerarse horarios, descansos,
+                    vacaciones, incapacidades y permisos
+                    autorizados.
+
+                </p>
+
+            </div>
+
+        </div>
+
+        @* =====================================================
+           RESULTADOS Y EXPORTACIÓN
+           ===================================================== *@
 
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
 
             <span id="rcAdInfoPagina"
                   class="text-muted small">
+
                 Sin resultados
+
             </span>
 
             <button id="rcAdExportar"
                     type="button"
                     class="btn btn-outline-success"
                     disabled>
+
                 <i class="bi bi-file-earmark-spreadsheet me-1"></i>
                 Exportar página a Excel (CSV)
+
             </button>
 
         </div>
+
+        @* =====================================================
+           TABLA DE JORNADAS
+           ===================================================== *@
 
         <div class="table-responsive rc-ad-table-wrap">
 
             <table class="table table-hover align-middle">
 
-                
                 <thead>
+
                     <tr>
+
                         <th>Fecha</th>
+
                         <th>Colaborador</th>
+
                         <th>Horario</th>
+
                         <th>Estado técnico</th>
+
                         <th>Integridad</th>
+
                         <th>Cumplimiento TH</th>
+
                         <th>Entrada</th>
+
                         <th>Salida comida</th>
+
                         <th>Regreso</th>
+
                         <th>Salida</th>
+
                         <th>BioTime</th>
+
                         <th>INTRANET</th>
+
                         <th>Pendientes</th>
+
                         <th>Contexto TH</th>
+
                         <th>Detalle</th>
+
                     </tr>
+
                 </thead>
 
-
                 <tbody id="rcAdTabla">
+
                     <tr>
-                        <td colspan="13"
+
+                        <td colspan="15"
                             class="text-center text-muted py-4">
+
                             Sin información consultada.
+
                         </td>
+
                     </tr>
+
                 </tbody>
 
             </table>
+
         </div>
 
-        <div class="d-flex justify-content-end align-items-center gap-3 mt-3">
+        @* =====================================================
+           PAGINACIÓN
+           ===================================================== *@
+
+        <div class="d-flex flex-wrap justify-content-end align-items-center gap-3 mt-3">
 
             <button id="rcAdAnterior"
                     class="btn btn-outline-secondary btn-sm"
                     type="button"
                     disabled>
+
                 <i class="bi bi-chevron-left"></i>
                 Anterior
+
             </button>
 
             <span id="rcAdPagina"
                   class="small text-muted">
+
                 0 / 0
+
             </span>
 
             <button id="rcAdSiguiente"
                     class="btn btn-outline-secondary btn-sm"
                     type="button"
                     disabled>
+
                 Siguiente
                 <i class="bi bi-chevron-right"></i>
+
             </button>
 
         </div>
 
         <p class="small text-muted mt-4 mb-0">
-            Este tablero muestra únicamente jornadas con movimientos.
-            No representa un listado de faltas ni identifica
-            automáticamente todos los días sin checadas.
-            Las reglas laborales y excepciones requieren
-            validación de Talento Humano.
+
+            El tablero incluye registros de asistencia
+            y candidatos del catálogo de colaboradores.
+            Los indicadores son informativos y no constituyen
+            faltas, sanciones ni descuentos automáticos.
+            Toda evaluación laboral requiere considerar
+            las reglas y excepciones de Talento Humano.
+
         </p>
 
     </div>
+
 </div>
 
 @* ============================================================
@@ -224,10 +362,13 @@
         <div class="modal-content">
 
             <div class="modal-header">
+
                 <h5 id="rcAdModalTitulo"
                     class="modal-title">
+
                     <i class="bi bi-calendar-check me-2"></i>
                     Detalle de asistencia
+
                 </h5>
 
                 <button class="btn-close"
@@ -235,26 +376,34 @@
                         data-bs-dismiss="modal"
                         aria-label="Cerrar">
                 </button>
+
             </div>
 
             <div class="modal-body">
 
                 <div id="rcAdModalContenido"
                      class="rc-ad-detail">
+
                     Selecciona una jornada.
+
                 </div>
 
             </div>
 
             <div class="modal-footer">
+
                 <button class="btn btn-outline-secondary"
                         type="button"
                         data-bs-dismiss="modal">
+
                     Cerrar
+
                 </button>
+
             </div>
 
         </div>
 
     </div>
+
 </div>

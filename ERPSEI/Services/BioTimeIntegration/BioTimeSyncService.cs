@@ -3,6 +3,12 @@ using ERPSEI.Data.Entities.BioTime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
+using ERPSEI.Data.Entities.RelojChecador;
+using ERPSEI.Data.Entities.Empleados;
+using ERPSEI.Data.Entities.Usuarios;
+using System.Globalization;
+using System.Text;
+
 namespace ERPSEI.Services.BioTimeIntegration;
 
 public sealed class BioTimeSyncService
@@ -21,6 +27,192 @@ public sealed class BioTimeSyncService
         _api = api;
         _options = options.Value;
         _logger = logger;
+    }
+
+    private static string NormalizarNombre(string? valor)
+    {
+        if (string.IsNullOrWhiteSpace(valor))
+            return string.Empty;
+
+        var texto = valor.Trim()
+            .Normalize(NormalizationForm.FormD);
+
+        var builder = new StringBuilder();
+
+        foreach (var caracter in texto)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(caracter) !=
+                UnicodeCategory.NonSpacingMark)
+            {
+                builder.Append(caracter);
+            }
+        }
+
+        return string.Join(
+            " ",
+            builder.ToString().Split(
+                (char[]?)null,
+                StringSplitOptions.RemoveEmptyEntries))
+            .Normalize(NormalizationForm.FormC)
+            .ToUpperInvariant();
+    }
+
+    private static string? LimitarTexto(
+    string? valor,
+    int longitud)
+    {
+        if (string.IsNullOrWhiteSpace(valor))
+            return null;
+
+        valor = valor.Trim();
+
+        return valor.Length <= longitud
+            ? valor
+            : null;
+    }
+
+    private async Task<Dictionary<string, int>>
+    ObtenerOficinasNormalizadasAsync(
+        CancellationToken ct)
+    {
+        var oficinas = await _db.Set<Oficina>()
+            .AsNoTracking()
+            .Select(x => new
+            {
+                x.Id,
+                x.Nombre
+            })
+            .ToListAsync(ct);
+
+        return oficinas
+            .Where(x => !string.IsNullOrWhiteSpace(x.Nombre))
+            .GroupBy(x => NormalizarNombre(x.Nombre))
+            .Where(g =>
+                !string.IsNullOrWhiteSpace(g.Key) &&
+                g.Count() == 1)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Single().Id,
+                StringComparer.Ordinal
+            );
+    }
+
+    private async Task SincronizarTerminalesAsync(
+    CancellationToken ct)
+    {
+        List<BioTimeTerminalDto> terminales;
+
+        try
+        {
+            terminales =
+                await _api.ObtenerTerminalesAsync(ct);
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            _logger.LogWarning(
+                "No fue posible actualizar el catálogo de " +
+                "terminales BioTime. Se continuará con las checadas.");
+
+            return;
+        }
+
+        var oficinas =
+            await ObtenerOficinasNormalizadasAsync(ct);
+
+        var registros =
+            await _db.RC_TerminalesBioTime
+                .ToListAsync(ct);
+
+        var existentes = registros.ToDictionary(
+            x => x.TerminalSn.Trim(),
+            StringComparer.OrdinalIgnoreCase);
+
+        var ahora = DateTime.UtcNow;
+
+        foreach (var terminal in terminales)
+        {
+            var serial = terminal.TerminalSn.Trim();
+
+            var nombreTerminal =
+                LimitarTexto(
+                    terminal.NombreTerminal,
+                    150);
+
+            if (!existentes.TryGetValue(
+                serial, out var entidad))
+            {
+                entidad = new RC_TerminalBioTime
+                {
+                    TerminalSn = serial,
+                    Activo = true,
+                    CreadoUtc = ahora
+                };
+
+                _db.RC_TerminalesBioTime.Add(entidad);
+
+                existentes[serial] = entidad;
+            }
+            else if (nombreTerminal != null &&
+                NormalizarNombre(entidad.NombreTerminal) !=
+                NormalizarNombre(nombreTerminal))
+            {
+                // El dispositivo pudo cambiar de ubicación.
+                // Requerimos identificar nuevamente su oficina.
+                entidad.OficinaId = null;
+
+                entidad.ActualizadoPorUserId = null;
+            }
+
+            entidad.NombreTerminal =
+                nombreTerminal ?? entidad.NombreTerminal;
+
+            entidad.ModeloTerminal =
+                LimitarTexto(
+                    terminal.ModeloTerminal,
+                    150);
+
+            entidad.AreaBioTimeId =
+                terminal.AreaBioTimeId;
+
+            entidad.CodigoAreaBioTime =
+                LimitarTexto(
+                    terminal.CodigoAreaBioTime,
+                    100);
+
+            entidad.NombreAreaBioTime =
+                LimitarTexto(
+                    terminal.NombreAreaBioTime,
+                    150);
+
+            entidad.ActualizadoUtc = ahora;
+
+            // Solo coincidencias exactas normalizadas.
+            if (!entidad.OficinaId.HasValue &&
+                nombreTerminal != null)
+            {
+                var nombreNormalizado =
+                    NormalizarNombre(nombreTerminal);
+
+                if (oficinas.TryGetValue(
+                    nombreNormalizado,
+                    out var oficinaId))
+                {
+                    entidad.OficinaId = oficinaId;
+                }
+            }
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        _logger.LogInformation(
+            "Catálogo de BioTime actualizado. " +
+            "Terminales procesadas: {Total}",
+            terminales.Count);
     }
 
     // Servicio programado: no bloquea un ciclo si ya hay otra sincronización.
@@ -107,6 +299,8 @@ public sealed class BioTimeSyncService
         {
             if (actualizarEmpleados)
             {
+                await SincronizarTerminalesAsync(ct);
+
                 var empleados = (await _api.ObtenerEmpleadosAsync(ct))
                     .Where(x => !string.IsNullOrWhiteSpace(x.Codigo))
                     .DistinctBy(x => x.Codigo)
@@ -136,33 +330,173 @@ public sealed class BioTimeSyncService
 
             }
 
-            var checadas = (await _api.ObtenerChecadasAsync(inicio, fin, ct))
-                .DistinctBy(x => x.Id).ToList();
+            // =====================================================
+            // SINCRONIZACIÓN Y ENRIQUECIMIENTO DE CHECADAS
+            // =====================================================
+
+            var catalogoTerminales =
+                await _db.RC_TerminalesBioTime
+                    .AsNoTracking()
+                    .Where(x => x.Activo)
+                    .ToListAsync(ct);
+
+            var terminalesPorSerial =
+                catalogoTerminales.ToDictionary(
+                    x => x.TerminalSn.Trim(),
+                    StringComparer.OrdinalIgnoreCase);
+
+            var checadas =
+                (await _api.ObtenerChecadasAsync(
+                    inicio,
+                    fin,
+                    ct))
+                .DistinctBy(x => x.Id)
+                .ToList();
+
             foreach (var lote in checadas.Chunk(500))
             {
-                var ids = lote.Select(x => x.Id).ToArray();
-                var existentes = (await _db.BioTimeChecadas.AsNoTracking()
-                    .Where(x => ids.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct)).ToHashSet();
-                var nuevas = lote.Where(x => !existentes.Contains(x.Id)).ToList();
-                foreach (var c in nuevas)
+                var ids = lote
+                    .Select(x => x.Id)
+                    .ToArray();
+
+                var existentes =
+                    await _db.BioTimeChecadas
+                        .Where(x => ids.Contains(x.Id))
+                        .ToDictionaryAsync(
+                            x => x.Id,
+                            ct);
+
+                int nuevasInsertadas = 0;
+
+                foreach (var c in lote)
                 {
-                    _db.BioTimeChecadas.Add(new BioTimeChecada
+                    ct.ThrowIfCancellationRequested();
+
+                    var serial =
+                        LimitarTexto(c.Dispositivo, 100);
+
+                    var aliasTerminal =
+                        LimitarTexto(c.TerminalAlias, 150);
+
+                    var aliasArea =
+                        LimitarTexto(c.AreaAlias, 150);
+
+                    int? oficinaId = null;
+
+                    // Tanto en el histórico como en las checadas nuevas,
+                    // exigir serial y alias original coincidentes.
+                    // Un serial por sí solo no acredita la ubicación histórica.
+                    if (serial != null &&
+                        aliasTerminal != null &&
+                        terminalesPorSerial.TryGetValue(serial, out var terminal) &&
+                        terminal.OficinaId.HasValue &&
+                        NormalizarNombre(aliasTerminal) ==
+                            NormalizarNombre(terminal.NombreTerminal))
                     {
-                        Id = c.Id,
-                        EmpCode = c.Codigo,
-                        FechaHora = c.FechaHora,
-                        PunchState = c.Estado,
-                        VerifyType = c.Verificacion,
-                        TerminalSn = c.Dispositivo,
-                        SincronizadoUtc = DateTime.UtcNow
-                    });
+                        oficinaId = terminal.OficinaId;
+                    }
+
+                    // =============================================
+                    // CHECADA EXISTENTE
+                    // =============================================
+
+                    if (existentes.TryGetValue(
+                        c.Id,
+                        out var existente))
+                    {
+                        // Evitar alterar una checada si BioTime
+                        // devuelve datos incompatibles con el original.
+                        if (!string.Equals(
+                                existente.EmpCode,
+                                c.Codigo,
+                                StringComparison.OrdinalIgnoreCase) ||
+                            existente.FechaHora != c.FechaHora ||
+                            (!string.IsNullOrWhiteSpace(
+                                existente.TerminalSn) &&
+                             !string.Equals(
+                                existente.TerminalSn,
+                                serial,
+                                StringComparison.OrdinalIgnoreCase)))
+                        {
+                            continue;
+                        }
+
+                        if (string.IsNullOrWhiteSpace(
+                            existente.TerminalAlias))
+                        {
+                            existente.TerminalAlias =
+                                aliasTerminal;
+                        }
+
+                        if (string.IsNullOrWhiteSpace(
+                            existente.AreaAlias))
+                        {
+                            existente.AreaAlias =
+                                aliasArea;
+                        }
+
+                        if (!existente.OficinaId.HasValue &&
+                            oficinaId.HasValue &&
+                            !string.IsNullOrWhiteSpace(existente.TerminalSn) &&
+                            NormalizarNombre(
+                                existente.TerminalAlias) ==
+                            NormalizarNombre(aliasTerminal))
+                        {
+                            existente.OficinaId =
+                                oficinaId;
+                        }
+
+                        continue;
+                    }
+
+                    // =============================================
+                    // NUEVA CHECADA
+                    // =============================================
+
+                    _db.BioTimeChecadas.Add(
+                        new BioTimeChecada
+                        {
+                            Id = c.Id,
+
+                            EmpCode = c.Codigo,
+
+                            FechaHora = c.FechaHora,
+
+                            PunchState = c.Estado,
+
+                            VerifyType = c.Verificacion,
+
+                            TerminalSn = serial,
+
+                            TerminalAlias = aliasTerminal,
+
+                            AreaAlias = aliasArea,
+
+                            OficinaId = oficinaId,
+
+                            SincronizadoUtc =
+                                DateTime.UtcNow
+                        });
+
+                    nuevasInsertadas++;
                 }
+
                 await _db.SaveChangesAsync(ct);
-                auditoria.ChecadasInsertadas += nuevas.Count;
-                // Mantener el ChangeTracker acotado en importaciones históricas.
-                foreach (var entrada in _db.ChangeTracker.Entries<BioTimeChecada>()
-                    .Where(e => e.State == EntityState.Unchanged).ToList())
-                    entrada.State = EntityState.Detached;
+
+                auditoria.ChecadasInsertadas +=
+                    nuevasInsertadas;
+
+                // Mantener el ChangeTracker acotado.
+                foreach (var entrada in
+                    _db.ChangeTracker
+                        .Entries<BioTimeChecada>()
+                        .Where(e =>
+                            e.State == EntityState.Unchanged)
+                        .ToList())
+                {
+                    entrada.State =
+                        EntityState.Detached;
+                }
             }
             auditoria.Estado = "Correcta";
             return auditoria.ChecadasInsertadas;

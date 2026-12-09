@@ -2145,6 +2145,10 @@ namespace ERPSEI.Data.Migrations
                     b.Property<long>("Id")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("AreaAlias")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<string>("EmpCode")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -2153,12 +2157,19 @@ namespace ERPSEI.Data.Migrations
                     b.Property<DateTime>("FechaHora")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("OficinaId")
+                        .HasColumnType("int");
+
                     b.Property<string>("PunchState")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
                     b.Property<DateTime>("SincronizadoUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("TerminalAlias")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<string>("TerminalSn")
                         .HasMaxLength(100)
@@ -2172,6 +2183,9 @@ namespace ERPSEI.Data.Migrations
                     b.HasIndex("EmpCode");
 
                     b.HasIndex("FechaHora", "EmpCode");
+
+                    b.HasIndex("OficinaId", "FechaHora")
+                        .HasDatabaseName("IX_BioTimeChecadas_OficinaId_FechaHora");
 
                     b.ToTable("BioTimeChecadas", (string)null);
                 });
@@ -3139,63 +3153,63 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 1,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(556),
+                            FechaCreacion = new DateTime(2026, 12, 9, 11, 6, 37, 491, DateTimeKind.Local).AddTicks(8043),
                             Nombre = "Manuales"
                         },
                         new
                         {
                             Id = 2,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(576),
+                            FechaCreacion = new DateTime(2026, 12, 9, 11, 6, 37, 491, DateTimeKind.Local).AddTicks(8071),
                             Nombre = "Procedimientos"
                         },
                         new
                         {
                             Id = 3,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(578),
+                            FechaCreacion = new DateTime(2026, 12, 9, 11, 6, 37, 491, DateTimeKind.Local).AddTicks(8074),
                             Nombre = "Políticas"
                         },
                         new
                         {
                             Id = 4,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(579),
+                            FechaCreacion = new DateTime(2026, 12, 9, 11, 6, 37, 491, DateTimeKind.Local).AddTicks(8076),
                             Nombre = "Reglamentos"
                         },
                         new
                         {
                             Id = 5,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(580),
+                            FechaCreacion = new DateTime(2026, 12, 9, 11, 6, 37, 491, DateTimeKind.Local).AddTicks(8077),
                             Nombre = "Formatos"
                         },
                         new
                         {
                             Id = 6,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(581),
+                            FechaCreacion = new DateTime(2026, 12, 9, 11, 6, 37, 491, DateTimeKind.Local).AddTicks(8079),
                             Nombre = "Diagramas"
                         },
                         new
                         {
                             Id = 7,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(581),
+                            FechaCreacion = new DateTime(2026, 12, 9, 11, 6, 37, 491, DateTimeKind.Local).AddTicks(8081),
                             Nombre = "Referencias Normativas"
                         },
                         new
                         {
                             Id = 9,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(582),
+                            FechaCreacion = new DateTime(2026, 12, 9, 11, 6, 37, 491, DateTimeKind.Local).AddTicks(8082),
                             Nombre = "Manuales de Capacitación"
                         },
                         new
                         {
                             Id = 10,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 7, 13, 54, 19, 559, DateTimeKind.Local).AddTicks(583),
+                            FechaCreacion = new DateTime(2026, 12, 9, 11, 6, 37, 491, DateTimeKind.Local).AddTicks(8083),
                             Nombre = "Otros"
                         });
                 });
@@ -6906,6 +6920,70 @@ namespace ERPSEI.Data.Migrations
 
                             t.HasCheckConstraint("CK_RC_Geocerca_Radio", "[RadioMetros] BETWEEN 10 AND 1000");
                         });
+                });
+
+            modelBuilder.Entity("ERPSEI.Data.Entities.RelojChecador.RC_TerminalBioTime", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("ActualizadoPorUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime?>("ActualizadoUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("AreaBioTimeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CodigoAreaBioTime")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreadoUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<string>("ModeloTerminal")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("NombreAreaBioTime")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("NombreTerminal")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int?>("OficinaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TerminalSn")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OficinaId")
+                        .HasDatabaseName("IX_RC_TerminalesBioTime_OficinaId");
+
+                    b.HasIndex("TerminalSn")
+                        .IsUnique()
+                        .HasDatabaseName("UX_RC_TerminalesBioTime_TerminalSn");
+
+                    b.ToTable("RC_TerminalesBioTime", "dbo");
                 });
 
             modelBuilder.Entity("ERPSEI.Data.Entities.Reportes.Asistencia", b =>
@@ -13104,6 +13182,14 @@ namespace ERPSEI.Data.Migrations
                     b.Navigation("SolicitudPago");
                 });
 
+            modelBuilder.Entity("ERPSEI.Data.Entities.BioTime.BioTimeChecada", b =>
+                {
+                    b.HasOne("ERPSEI.Data.Entities.Empleados.Oficina", null)
+                        .WithMany()
+                        .HasForeignKey("OficinaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ERPSEI.Data.Entities.Clientes.Cliente", b =>
                 {
                     b.HasOne("ERPSEI.Data.Entities.SAT.Catalogos.RegimenFiscal", "RegimenFiscal")
@@ -13912,6 +13998,14 @@ namespace ERPSEI.Data.Migrations
                         .HasForeignKey("OficinaId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ERPSEI.Data.Entities.RelojChecador.RC_TerminalBioTime", b =>
+                {
+                    b.HasOne("ERPSEI.Data.Entities.Empleados.Oficina", null)
+                        .WithMany()
+                        .HasForeignKey("OficinaId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ERPSEI.Data.Entities.Reportes.Asistencia", b =>

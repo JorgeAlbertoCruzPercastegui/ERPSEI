@@ -546,6 +546,9 @@ namespace ERPSEI.Data
         public DbSet<RC_OficinaGeocerca> RC_OficinasGeocercas
             => Set<RC_OficinaGeocerca>();
 
+        public DbSet<RC_TerminalBioTime> RC_TerminalesBioTime
+            => Set<RC_TerminalBioTime>();
+
         public DbSet<RC_AutorizacionModalidad> RC_AutorizacionesModalidades
             => Set<RC_AutorizacionModalidad>();
 
@@ -1423,6 +1426,31 @@ namespace ERPSEI.Data
                 });
 
                 entity.HasIndex(x => x.EmpCode);
+
+                // =====================================================
+                // IDENTIFICACIÓN DE TERMINAL Y OFICINA FÍSICA
+                // =====================================================
+
+                entity.Property(x => x.TerminalAlias)
+                    .HasMaxLength(150);
+
+                entity.Property(x => x.AreaAlias)
+                    .HasMaxLength(150);
+
+                // Facilitar consultas y reportes por oficina y fecha.
+                entity.HasIndex(x => new
+                {
+                    x.OficinaId,
+                    x.FechaHora
+                })
+                .HasDatabaseName(
+                    "IX_BioTimeChecadas_OficinaId_FechaHora");
+
+                // Relación con el catálogo de oficinas de la INTRANET.
+                entity.HasOne<Oficina>()
+                    .WithMany()
+                    .HasForeignKey(x => x.OficinaId)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             // HISTORIAL DE SINCRONIZACIÓN
