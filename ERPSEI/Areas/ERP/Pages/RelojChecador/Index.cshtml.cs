@@ -815,7 +815,8 @@ public sealed class IndexModel : PageModel
             PrecisionMetros: input.PrecisionMetros,
             CapturadaUtc: input.CapturadaUtc,
             Fotografia: input.Fotografia,
-            IdempotencyKey: input.IdempotencyKey
+            IdempotencyKey: input.IdempotencyKey,
+            IpObservada: HttpContext.Connection.RemoteIpAddress?.ToString()
         );
 
         // El servicio vuelve a validar GPS,

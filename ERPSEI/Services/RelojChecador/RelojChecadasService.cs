@@ -15,7 +15,8 @@ public sealed record RelojRegistroSolicitud(
     double PrecisionMetros,
     DateTime CapturadaUtc,
     IFormFile Fotografia,
-    Guid IdempotencyKey
+    Guid IdempotencyKey,
+    string? IpObservada = null
 );
 
 public sealed record RelojRegistroResultado(
@@ -424,6 +425,43 @@ public sealed class RelojChecadasService
                 _db.RC_Jornadas.Add(jornada);
             }
 
+            // Señal orientativa: distancia mínima descontando la precisión
+            // de ambas posiciones. Nunca rechaza ni altera la checada.
+            var anterior = anteriores.LastOrDefault();
+            bool desplazamientoImprobable = false;
+            if (anterior?.Latitud is decimal lat &&
+                anterior.Longitud is decimal lon &&
+                anterior.PrecisionMetros is decimal precision &&
+                precision > 0m && (double)precision <= PrecisionRemotaMaxima)
+            {
+                var horas = (ahoraUtc - anterior.FechaHoraUtc).TotalHours;
+                var distancia = DistanciaKm((double)lat, (double)lon,
+                    solicitud.Latitud, solicitud.Longitud);
+                var minima = Math.Max(0, distancia -
+                    ((double)precision + solicitud.PrecisionMetros) / 1000d);
+                desplazamientoImprobable = horas > 0 &&
+                    minima >= 5 && minima / horas > 200;
+            }
+
+            var ip = System.Net.IPAddress.TryParse(solicitud.IpObservada, out var ipParsed)
+                ? (ipParsed.IsIPv4MappedToIPv6 ? ipParsed.MapToIPv4() : ipParsed).ToString()
+                : null;
+
+            string? ipAnterior = null;
+            if (anterior != null && ip != null)
+            {
+                ipAnterior = await _db.RC_Auditoria.AsNoTracking()
+                    .Where(x => x.ChecadaId == anterior.Id &&
+                        x.AfectadoUserId == solicitud.UserId &&
+                        x.Accion == "CHECADA_IP_OBSERVADA")
+                    .OrderByDescending(x => x.Id)
+                    .Select(x => x.CodigoDetalle)
+                    .FirstOrDefaultAsync(ct);
+            }
+
+            bool cambioIp = ip != null && ipAnterior != null &&
+                !string.Equals(ip, ipAnterior, StringComparison.Ordinal);
+
             // =====================================================
             // GUARDAR EVIDENCIA FOTOGRÁFICA
             // =====================================================
@@ -505,7 +543,7 @@ public sealed class RelojChecadasService
 
             int? minutosEfectivos = null;
 
-            bool requiereRevision = false;
+            bool requiereRevision = jornada.RequiereRevision;
 
             if (solicitud.TipoMovimiento == "Salida")
             {
@@ -529,27 +567,19 @@ public sealed class RelojChecadasService
                     (int)Math.Floor(
                         efectivos.TotalMinutes));
 
-                requiereRevision =
-                    minutosEfectivos.Value <
-                    jornada.MinutosObjetivo;
-
+                var menorObjetivo = minutosEfectivos.Value < jornada.MinutosObjetivo;
                 jornada.Estado = "Cerrada";
-
                 jornada.FinUtc = ahoraUtc;
+                jornada.MinutosEfectivos = minutosEfectivos;
 
-                jornada.MinutosEfectivos =
-                    minutosEfectivos;
-
-                jornada.RequiereRevision =
-                    requiereRevision;
-
-                jornada.MotivoRevision =
-                    requiereRevision
-
-                        ? "JORNADA_MENOR_OBJETIVO"
-
-                        : null;
+                if (menorObjetivo)
+                    AgregarRevision(jornada, "JORNADA_MENOR_OBJETIVO");
             }
+
+            if (desplazamientoImprobable)
+                AgregarRevision(jornada, "DESPLAZAMIENTO_IMPROBABLE");
+
+            requiereRevision = jornada.RequiereRevision;
 
             jornada.ActualizadoUtc = ahoraUtc;
 
@@ -590,6 +620,34 @@ public sealed class RelojChecadasService
 
                 FechaUtc = ahoraUtc
             });
+
+            // Datos de conexión observados por el servidor, no enviados
+            // por el formulario. Un cambio de IP no prueba uso de VPN.
+            if (ip != null)
+                _db.RC_Auditoria.Add(new RC_Auditoria
+                {
+                    ActorUserId = solicitud.UserId,
+                    AfectadoUserId = solicitud.UserId,
+                    Accion = "CHECADA_IP_OBSERVADA",
+                    Resultado = cambioIp ? "CAMBIO_IP" : "INFORMATIVO",
+                    CodigoDetalle = ip,
+                    JornadaId = jornada.Id,
+                    ChecadaId = checada.Id,
+                    FechaUtc = ahoraUtc
+                });
+
+            if (desplazamientoImprobable)
+                _db.RC_Auditoria.Add(new RC_Auditoria
+                {
+                    ActorUserId = solicitud.UserId,
+                    AfectadoUserId = solicitud.UserId,
+                    Accion = "CHECADA_RIESGO_GEOGRAFICO",
+                    Resultado = "REVISION",
+                    CodigoDetalle = "DISTANCIA_MIN_5KM_VELOCIDAD_200KMH",
+                    JornadaId = jornada.Id,
+                    ChecadaId = checada.Id,
+                    FechaUtc = ahoraUtc
+                });
 
             await _db.SaveChangesAsync(ct);
 
@@ -654,4 +712,26 @@ public sealed class RelojChecadasService
             codigo,
             mensaje);
     }
+    private static void AgregarRevision(RC_Jornada jornada, string motivo)
+    {
+        jornada.RequiereRevision = true;
+        var motivos = (jornada.MotivoRevision ?? "").Split(';',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (motivos.Contains(motivo, StringComparer.Ordinal)) return;
+        var nuevo = string.Join(";", motivos.Append(motivo));
+        // La columna admite hasta 500 caracteres.
+        if (nuevo.Length <= 500) jornada.MotivoRevision = nuevo;
+    }
+
+    private static double DistanciaKm(double lat1, double lon1, double lat2, double lon2)
+    {
+        const double rad = Math.PI / 180d;
+        var dLat = (lat2 - lat1) * rad;
+        var dLon = (lon2 - lon1) * rad;
+        var a = Math.Pow(Math.Sin(dLat / 2), 2) +
+            Math.Cos(lat1 * rad) * Math.Cos(lat2 * rad) *
+            Math.Pow(Math.Sin(dLon / 2), 2);
+        return 6371d * 2d * Math.Asin(Math.Sqrt(Math.Clamp(a, 0d, 1d)));
+    }
+
 }

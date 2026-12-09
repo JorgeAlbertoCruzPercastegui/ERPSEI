@@ -153,16 +153,32 @@ WebApplication app =
 
 // =====================================================
 // ENCABEZADOS DEL PROXY INVERSO
+// NGINX - INTRANET
 // =====================================================
 
-app.UseForwardedHeaders(
-    new ForwardedHeadersOptions
+    var forwardedOptions = new ForwardedHeadersOptions
     {
         ForwardedHeaders =
             ForwardedHeaders.XForwardedFor |
-            ForwardedHeaders.XForwardedProto
-    }
-);
+            ForwardedHeaders.XForwardedProto,
+
+        ForwardLimit = 1
+    };
+
+    // Confiar exclusivamente en el proxy inverso local.
+    forwardedOptions.KnownNetworks.Clear();
+    forwardedOptions.KnownProxies.Clear();
+
+    forwardedOptions.KnownProxies.Add(
+        System.Net.IPAddress.Loopback);
+
+    forwardedOptions.KnownProxies.Add(
+        System.Net.IPAddress.IPv6Loopback);
+
+    forwardedOptions.KnownProxies.Add(
+        System.Net.IPAddress.Loopback.MapToIPv6());
+
+    app.UseForwardedHeaders(forwardedOptions);
 
 // =====================================================
 // INICIALIZACIÓN DE ROLES Y PERMISOS
