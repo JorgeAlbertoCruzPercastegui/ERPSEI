@@ -211,126 +211,177 @@
            RESULTADOS Y EXPORTACIÓN
            ===================================================== *@
 
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-
-            <span id="rcAdInfoPagina"
-                  class="text-muted small">
-
-                Sin resultados
-
-            </span>
-
-            <button id="rcAdExportar"
-                    type="button"
-                    class="btn btn-outline-success"
-                    disabled>
-
-                <i class="bi bi-file-earmark-spreadsheet me-1"></i>
-                Exportar página a Excel (CSV)
-
-            </button>
-
+        <div class="row g-3 align-items-end mb-3">
+            <div class="col-lg-5 col-md-8">
+                <label for="rcAdBuscar" class="form-label">Buscar colaborador</label>
+                <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+                    <input id="rcAdBuscar" type="search" class="form-control"
+                           maxlength="100" autocomplete="off"
+                           placeholder="Nombre o código del colaborador"
+                           aria-describedby="rcAdBuscarAyuda" />
+                </div>
+                <div id="rcAdBuscarAyuda" class="form-text">Busca en todo el periodo y los filtros seleccionados.</div>
+            </div>
         </div>
 
-        @* =====================================================
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <strong>Asistencia diaria · mismos datos del Excel</strong>
+            <button id="rcAdExportarReporte" type="button" class="btn btn-outline-success" disabled>
+                <i class="bi bi-file-earmark-excel me-1"></i>Exportar resultados a Excel
+            </button>
+        </div>
+        <div class="table-responsive rc-ad-table-wrap">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Colaborador</th>
+                        <th>ID / código</th>
+                        <th>Área</th>
+                        <th>Fecha</th>
+                        <th>Entrada</th>
+                        <th>Salida a comer</th>
+                        <th>Regreso de comer</th>
+                        <th>Salida</th>
+                        <th>Horas registradas</th>
+                        <th>Puntualidad</th>
+                        <th>Origen</th>
+                        <th>Estado / observaciones</th>
+                        <th>Oficina / ubicación</th>
+                    </tr>
+                </thead>
+                <tbody id="rcAdReporteTabla"><tr><td colspan="13">Sin información consultada.</td></tr></tbody>
+            </table>
+        </div>
+        <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-4">
+            <span id="rcAdReporteInfo" class="small text-muted me-auto">Sin resultados</span>
+            <button id="rcAdReporteAnterior" type="button" class="btn btn-outline-secondary btn-sm" disabled>Anterior</button>
+            <button id="rcAdReporteSiguiente" type="button" class="btn btn-outline-secondary btn-sm" disabled>Siguiente</button>
+        </div>
+        <details class="border rounded p-3">
+            <summary class="fw-semibold mb-3">Evaluación TH (incluye días sin checadas)</summary>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+
+                <span id="rcAdInfoPagina"
+                      class="text-muted small">
+
+                    Sin resultados
+
+                </span>
+
+                <button id="rcAdExportar"
+                        type="button"
+                        class="btn btn-outline-success"
+                        disabled>
+
+                    <i class="bi bi-file-earmark-spreadsheet me-1"></i>
+                    Exportar página a Excel (CSV)
+
+                </button>
+
+            </div>
+
+            @* =====================================================
            TABLA DE JORNADAS
            ===================================================== *@
 
-        <div class="table-responsive rc-ad-table-wrap">
+            <div class="table-responsive rc-ad-table-wrap">
 
-            <table class="table table-hover align-middle">
+                <table class="table table-hover align-middle">
 
-                <thead>
+                    <thead>
 
-                    <tr>
+                        <tr>
 
-                        <th>Fecha</th>
+                            <th>Fecha</th>
 
-                        <th>Colaborador</th>
+                            <th>Colaborador</th>
 
-                        <th>Horario</th>
+                            <th>Horario</th>
 
-                        <th>Estado técnico</th>
+                            <th>Estado técnico</th>
 
-                        <th>Integridad</th>
+                            <th>Integridad</th>
 
-                        <th>Cumplimiento TH</th>
+                            <th>Cumplimiento TH</th>
 
-                        <th>Entrada</th>
+                            <th>Entrada</th>
 
-                        <th>Salida comida</th>
+                            <th>Salida comida</th>
 
-                        <th>Regreso</th>
+                            <th>Regreso</th>
 
-                        <th>Salida</th>
+                            <th>Salida</th>
 
-                        <th>BioTime</th>
+                            <th>BioTime</th>
 
-                        <th>INTRANET</th>
+                            <th>INTRANET</th>
 
-                        <th>Pendientes</th>
+                            <th>Pendientes</th>
 
-                        <th>Contexto TH</th>
+                            <th>Contexto TH</th>
 
-                        <th>Detalle</th>
+                            <th>Detalle</th>
 
-                    </tr>
+                        </tr>
 
-                </thead>
+                    </thead>
 
-                <tbody id="rcAdTabla">
+                    <tbody id="rcAdTabla">
 
-                    <tr>
+                        <tr>
 
-                        <td colspan="15"
-                            class="text-center text-muted py-4">
+                            <td colspan="15"
+                                class="text-center text-muted py-4">
 
-                            Sin información consultada.
+                                Sin información consultada.
 
-                        </td>
+                            </td>
 
-                    </tr>
+                        </tr>
 
-                </tbody>
+                    </tbody>
 
-            </table>
+                </table>
 
-        </div>
+            </div>
 
-        @* =====================================================
+            @* =====================================================
            PAGINACIÓN
            ===================================================== *@
 
-        <div class="d-flex flex-wrap justify-content-end align-items-center gap-3 mt-3">
+            <div class="d-flex flex-wrap justify-content-end align-items-center gap-3 mt-3">
 
-            <button id="rcAdAnterior"
-                    class="btn btn-outline-secondary btn-sm"
-                    type="button"
-                    disabled>
+                <button id="rcAdAnterior"
+                        class="btn btn-outline-secondary btn-sm"
+                        type="button"
+                        disabled>
 
-                <i class="bi bi-chevron-left"></i>
-                Anterior
+                    <i class="bi bi-chevron-left"></i>
+                    Anterior
 
-            </button>
+                </button>
 
-            <span id="rcAdPagina"
-                  class="small text-muted">
+                <span id="rcAdPagina"
+                      class="small text-muted">
 
-                0 / 0
+                    0 / 0
 
-            </span>
+                </span>
 
-            <button id="rcAdSiguiente"
-                    class="btn btn-outline-secondary btn-sm"
-                    type="button"
-                    disabled>
+                <button id="rcAdSiguiente"
+                        class="btn btn-outline-secondary btn-sm"
+                        type="button"
+                        disabled>
 
-                Siguiente
-                <i class="bi bi-chevron-right"></i>
+                    Siguiente
+                    <i class="bi bi-chevron-right"></i>
 
-            </button>
+                </button>
 
-        </div>
+            </div>
+
+        </details>
 
         <p class="small text-muted mt-4 mb-0">
 

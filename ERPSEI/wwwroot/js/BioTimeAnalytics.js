@@ -135,7 +135,10 @@
             $('bioTotalDigital').textContent = num(d.totalDigital);
             $('bioPersonas').textContent = num(d.personas);
             $('bioSync').textContent = d.ultima?.estado || 'Sin ejecuciones';
-            $('bioSyncDetalle').textContent = d.ultima?.inicioUtc ? `Inicio UTC: ${d.ultima.inicioUtc.replace('T', ' ').substring(0, 19)}` : 'Sin información todavía';
+            $('bioSyncDetalle').textContent =
+                d.ultima?.inicioUtc
+                    ? `Inicio: ${fechaHoraMexicoUtc(d.ultima.inicioUtc)}`
+                    : 'Sin información todavía';
             chart?.destroy();
             if (typeof Chart !== 'undefined') chart = new Chart($('bioChart'), {
                 type: 'bar',
@@ -259,7 +262,7 @@
                     const td =
                         document.createElement('td');
 
-                    td.textContent = value;
+                    td.textContent = i === 6 && value.startsWith("Retardo potencial") ? "Retardo" : value;
 
                     if (i === 3) {
 
@@ -297,7 +300,7 @@
                             value.startsWith('A tiempo')
                                 ? 'bio-cumple'
 
-                                : value.includes('potencial')
+                                : (value.startsWith('Retardo') || value.includes('potencial'))
                                     ? 'bio-retardo'
 
                                     : value === 'Por revisar'
@@ -377,6 +380,35 @@
         }
     }
 
+
+    function fechaHoraMexicoUtc(valor) {
+
+        if (!valor) return '—';
+
+        let texto = String(valor).trim().replace(' ', 'T');
+
+        // SQL Server puede devolver fechas UTC sin indicador de zona.
+        if (!/(Z|[+-]\d{2}:\d{2})$/i.test(texto)) {
+            texto += 'Z';
+        }
+
+        const fecha = new Date(texto);
+
+        if (Number.isNaN(fecha.getTime())) {
+            return '—';
+        }
+
+        return new Intl.DateTimeFormat('es-MX', {
+            timeZone: 'America/Mexico_City',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: true
+        }).format(fecha);
+    }
 
     // =====================================================
     // RESUMEN DIARIO: ESTADO INICIAL Y CONSULTA PAGINADA
@@ -858,8 +890,8 @@
                 num(x.totalChecadas), fechaHora(x.primeraChecada).hora, fechaHora(x.ultimaChecada).hora, spanMinutos(x.minutosEntreExtremos)];
                 if (clave === 'incidencias') return [textoFecha(x.fecha), `${x.nombre || ''} (${x.codigo})`,
                 x.departamento || '—', num(x.totalChecadas), x.observacion];
-                return [textoFechaHora(x.inicioUtc), `${textoFecha(x.fechaInicioConsulta)} al ${textoFecha(x.fechaFinConsulta)}`,
-                x.estado, num(x.empleadosProcesados), num(x.checadasInsertadas), textoFechaHora(x.finUtc), x.error || '—'];
+                return [fechaHoraMexicoUtc(x.inicioUtc), `${textoFecha(x.fechaInicioConsulta)} al ${textoFecha(x.fechaFinConsulta)}`,
+                x.estado, num(x.empleadosProcesados), num(x.checadasInsertadas), fechaHoraMexicoUtc(x.finUtc), x.error || '—'];
             });
             pintarFilas($(t.prefix + 'Tabla'), rows, t.cols, 'Sin registros para esta consulta.');
             $(t.prefix + 'Pagina').textContent = `${d.pagina} / ${d.paginas}`;

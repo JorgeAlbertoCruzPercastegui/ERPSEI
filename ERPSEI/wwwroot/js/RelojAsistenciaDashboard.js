@@ -12,6 +12,8 @@
         pagina: 1,
         totalPaginas: 0,
         registros: [],
+        reporte: [],
+        paginaReporte: 1,
         filtros: null,
         cargando: false,
         version: 0,
@@ -128,7 +130,7 @@
             empleado: $("bioEmpleado").value,
             departamento: $("bioDept").value,
             empleadoId: "",
-            buscar: ""
+            buscar: $("rcAdBuscar")?.value.trim() ?? ""
         };
     }
 
@@ -227,7 +229,9 @@
         }
 
         if (f.empleado) url.searchParams.set("empleado", f.empleado);
+        else url.searchParams.delete("empleado");
         if (f.departamento) url.searchParams.set("departamento", f.departamento);
+        else url.searchParams.delete("departamento");
         return url;
     }
 
@@ -475,7 +479,37 @@
     // TABLA DE RESULTADOS
     // =====================================================
 
+    function renderizarReporte() {
+        const filas = estado.reporte;
+        const total = Math.ceil(filas.length / 10);
+        const p = Math.max(1, Math.min(estado.paginaReporte, total || 1));
+        estado.paginaReporte = p;
+        const inicio = (p - 1) * 10;
+        const hora = v => v ? String(v).split(".")[0] : "—";
+        const duracion = v => {
+            if (v == null) return "—";
+            const m = Math.round(v * 1440);
+            return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+        };
+        $("rcAdReporteTabla").innerHTML = filas.slice(inicio, inicio + 10).map(r => {
+            const valores = [r.colaborador, r.identidad, r.area, fechaTexto(r.fecha),
+                hora(r.entrada), hora(r.salidaComer), hora(r.regresoComer), hora(r.salida),
+                duracion(r.horasDias), r.puntualidad, r.origen, r.observaciones, r.oficina];
+            return "<tr>" + valores.map((v, i) => {
+                const clase = i === 9 ? (v === "Retardo" ? "text-danger fw-semibold" :
+                    v === "A tiempo" ? "text-success fw-semibold" : "") : "";
+                return '<td class="' + clase + '">' + escapar(v || "—") + "</td>";
+            }).join("") + "</tr>";
+        }).join("") || '<tr><td colspan="13" class="text-center text-muted py-4">Sin jornadas con checadas.</td></tr>';
+        $("rcAdReporteInfo").textContent = filas.length ? 
+            "Mostrando " + (inicio + 1) + "–" + Math.min(inicio + 10, filas.length) + " de " + filas.length : "0 jornadas";
+        $("rcAdReporteAnterior").disabled = estado.cargando || p <= 1;
+        $("rcAdReporteSiguiente").disabled = estado.cargando || p >= total;
+        $("rcAdExportarReporte").disabled = estado.cargando || !estado.filtros || !filas.length;
+    }
+
     function renderizar() {
+        renderizarReporte();
 
         const tbody = $("rcAdTabla");
 
@@ -841,6 +875,8 @@
         estado.cargando = false;
 
         estado.registros = [];
+        estado.reporte = [];
+        estado.paginaReporte = 1;
 
         estado.totalPaginas = 0;
 
@@ -959,6 +995,8 @@
                 );
             }
 
+            estado.reporte = Array.isArray(json.reporte) ? json.reporte : [];
+            if (pagina === 1) estado.paginaReporte = 1;
             estado.registros =
 
                 Array.isArray(resultado.registros)
@@ -1188,7 +1226,7 @@
                 )}
 
                 ${campo(
-                    "Minutos de retardo potencial",
+                    "Minutos de retardo",
                     numero(r.minutosRetardoPotencial)
                 )}
 
@@ -1310,12 +1348,30 @@
 
         if (!$("rcAsistenciaDashboard")) return;
 
-        $("rcAdConsultar").addEventListener(
+        $("rcAdReporteAnterior").addEventListener("click", () => { estado.paginaReporte--; renderizarReporte(); });
+        $("rcAdReporteSiguiente").addEventListener("click", () => { estado.paginaReporte++; renderizarReporte(); });
+        $("rcAdExportarReporte").addEventListener("click", () => {
+            if (!estado.filtros || estado.cargando ||
+                JSON.stringify(estado.filtros) !== JSON.stringify(filtrosActuales())) return;
+            window.location.assign(urlConFiltros("ExportarAsistenciaConsolidada", estado.filtros, 1));
+        });
+        let temporizadorBusqueda = null;
 
-            "click",
+        $("rcAdBuscar").addEventListener("input", () => {
+            clearTimeout(temporizadorBusqueda);
+            limpiarResultados();
+            informar("Buscando colaboradores...", "info");
+            temporizadorBusqueda = setTimeout(() => {
+                temporizadorBusqueda = null;
+                consultar(1);
+            }, 450);
+        });
 
-            () => consultar(1)
-        );
+        $("rcAdConsultar").addEventListener("click", () => {
+            clearTimeout(temporizadorBusqueda);
+            temporizadorBusqueda = null;
+            consultar(1);
+        });
 
         $("rcAdAnterior").addEventListener(
 
@@ -1381,6 +1437,8 @@
 
         for (const id of ["bioInicio", "bioFin", "bioDept", "bioEmpleado"]) {
             $(id).addEventListener("change", () => {
+                clearTimeout(temporizadorBusqueda);
+                temporizadorBusqueda = null;
                 limpiarResultados();
                 informar("Filtros actualizados. Evalúa la asistencia después de que finalice la sincronización.", "info");
             });

@@ -17,9 +17,11 @@ public sealed partial class IndexModel
         string? departamento,
         int pagina,
         [FromServices] RelojAsistenciaDashboardService servicio,
+        [FromServices] RelojEvaluacionAsistenciaUnificadaService evaluador,
+        [FromServices] RelojClasificacionMovimientosService clasificador,
         CancellationToken ct)
     {
-        if (!PuedeConsultarAsistenciaDashboard())
+        if (!PuedeConsultarAsistenciaDashboard() || !PuedeConsultarChecadasUnificadas())
             return Forbid();
 
         if (!fechaInicio.HasValue || !fechaFin.HasValue)
@@ -44,10 +46,18 @@ public sealed partial class IndexModel
                     pagina),
                 ct);
 
+            var filtroReporte = empleadoId.HasValue ? $"RC:{empleadoId.Value}" : empleado;
+            if (!FiltrosUnificadosValidos(fechaInicio, fechaFin, filtroReporte, departamento, null))
+                return BadRequest(new { success = false, message = "Filtros inválidos." });
+            var reporte = await ConstruirReporteAsistenciaAsync(
+                fechaInicio.Value.Date, fechaFin.Value.Date, filtroReporte, departamento,
+                buscar?.Trim(), evaluador, clasificador, ct);
+            Response.Headers["Cache-Control"] = "no-store";
             return new JsonResult(new
             {
                 success = true,
-                resultado
+                resultado,
+                reporte
             });
         }
         catch (ArgumentException ex)

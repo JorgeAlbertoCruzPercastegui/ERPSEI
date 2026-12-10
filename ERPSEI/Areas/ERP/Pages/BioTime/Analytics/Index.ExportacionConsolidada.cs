@@ -1,5 +1,4 @@
-﻿
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using ClosedXML.Excel;
 using ERPSEI.Services.RelojChecador;
 using Microsoft.AspNetCore.Mvc;
@@ -16,6 +15,7 @@ public sealed partial class IndexModel
         string? empleado,
         string? departamento,
         bool? excluirBajas,
+        string? buscar,
         [FromServices] RelojEvaluacionAsistenciaUnificadaService evaluador,
         [FromServices] RelojClasificacionMovimientosService clasificador,
         CancellationToken ct)
@@ -32,6 +32,171 @@ public sealed partial class IndexModel
         var desde = fechaInicio!.Value.Date;
         var hasta = fechaFin!.Value.Date;
 
+        if ((buscar?.Length ?? 0) > 100)
+            return BadRequest("La búsqueda permite máximo 100 caracteres.");
+        List<FilaReporteAsistencia> filas;
+        try
+        {
+            filas = await ConstruirReporteAsistenciaAsync(desde, hasta, empleado, departamento,
+                buscar?.Trim(), evaluador, clasificador, ct);
+        }
+        catch (ArgumentException ex) { return BadRequest(ex.Message); }
+
+        using var libro = new XLWorkbook();
+        var hoja = libro.AddWorksheet("Asistencia diaria");
+
+        string[] columnas =
+        {
+            "Colaborador",
+            "ID / código",
+            "Área",
+            "Fecha",
+            "Entrada",
+            "Salida a comer",
+            "Regreso de comer",
+            "Salida",
+            "Horas registradas",
+            "Puntualidad",
+            "Origen",
+            "Estado / observaciones",
+            "Oficina / ubicación"
+        };
+
+        Encabezado(hoja, columnas);
+
+        int fila = 2;
+
+        foreach (var r in filas)
+        {
+            Texto(hoja.Cell(fila, 1), r.Colaborador);
+            Texto(hoja.Cell(fila, 2), r.Identidad);
+            Texto(hoja.Cell(fila, 3), r.Area);
+            hoja.Cell(fila, 4).Value = r.Fecha;
+            var horas = new[] { r.Entrada, r.SalidaComer, r.RegresoComer, r.Salida };
+            for (int i = 0; i < horas.Length; i++)
+                if (horas[i].HasValue) hoja.Cell(fila, i + 5).Value = horas[i]!.Value.TotalDays;
+            if (r.HorasDias.HasValue) hoja.Cell(fila, 9).Value = r.HorasDias.Value;
+            Texto(hoja.Cell(fila, 10), r.Puntualidad);
+            Color(hoja.Cell(fila, 10), r.Puntualidad);
+            Texto(hoja.Cell(fila, 11), r.Origen);
+            Texto(hoja.Cell(fila, 12), r.Observaciones);
+            Texto(hoja.Cell(fila, 13), r.Oficina);
+            fila++;
+        }
+
+        if (fila > 2)
+        {
+            hoja.Range(2, 4, fila - 1, 4)
+                .Style.DateFormat.Format = "dd/mm/yyyy";
+
+            foreach (int c in new[] { 5, 6, 7, 8 })
+            {
+                hoja.Range(2, c, fila - 1, c)
+                    .Style.NumberFormat.Format = "hh:mm:ss";
+            }
+
+            hoja.Range(2, 9, fila - 1, 9)
+                .Style.NumberFormat.Format = "[h]:mm";
+
+            hoja.Range(1, 1, fila - 1, 13).SetAutoFilter();
+        }
+
+        hoja.Columns(1, 11).AdjustToContents(10, 42);
+        hoja.Column(12).Width = 78;
+        hoja.Column(13).Width = 35;
+        hoja.Column(13).Style.Alignment.WrapText = true;
+        hoja.Column(1).Width = 38;
+        hoja.Column(2).Width = 22;
+        hoja.Column(10).Width = 24;
+
+        foreach (int c in new[] { 5, 6, 7, 8 })
+            hoja.Column(c).Width = 15;
+
+        hoja.Column(9).Width = 19;
+
+        if (fila > 2)
+            hoja.Rows(2, fila - 1).AdjustToContents();
+
+        using var ms = new MemoryStream();
+        libro.SaveAs(ms);
+
+        return File(
+            ms.ToArray(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"INTRANET_Asistencia_{desde:yyyyMMdd}_{hasta:yyyyMMdd}.xlsx");
+
+        // =========================================================
+        // FUNCIONES AUXILIARES
+        // =========================================================
+
+        static void Encabezado(
+            IXLWorksheet h,
+            string[] cols)
+        {
+            for (int i = 0; i < cols.Length; i++)
+                h.Cell(1, i + 1).Value = cols[i];
+
+            var r = h.Range(1, 1, 1, cols.Length);
+
+            r.Style.Font.Bold = true;
+            r.Style.Font.FontColor = XLColor.White;
+            r.Style.Fill.BackgroundColor =
+                XLColor.FromHtml("#21166B");
+
+            h.SheetView.FreezeRows(1);
+        }
+
+        static void Texto(
+            IXLCell c,
+            string? v)
+        {
+            var t = v ?? "";
+
+            if (t.Length > 32000)
+                t = t[..32000];
+
+            if (t.TrimStart() is { Length: > 0 } x &&
+                "=+-@".Contains(x[0]))
+            {
+                t = "'" + t;
+            }
+
+            c.SetValue(t);
+            c.Style.NumberFormat.Format = "@";
+        }
+
+        static void Color(
+            IXLCell c,
+            string estado)
+        {
+            var colores =
+                estado.StartsWith("A tiempo", StringComparison.Ordinal)
+                    ? ("#E6F5EC", "#167347")
+                    : (estado == "Retardo" || estado.Contains("potencial"))
+                        ? ("#FCE8E8", "#B42318")
+                        : estado is "Por revisar"
+                            ? ("#FFF3D6", "#986500")
+                            : estado == "Sin checadas"
+                                ? ("#E8F0FA", "#29527A")
+                                : ("#F0F0F3", "#62626D");
+
+            c.Style.Fill.BackgroundColor =
+                XLColor.FromHtml(colores.Item1);
+
+            c.Style.Font.FontColor =
+                XLColor.FromHtml(colores.Item2);
+        }
+    }
+    private sealed record FilaReporteAsistencia(
+        string Colaborador, string Identidad, string Area, DateTime Fecha,
+        TimeSpan? Entrada, TimeSpan? SalidaComer, TimeSpan? RegresoComer, TimeSpan? Salida,
+        double? HorasDias, string Puntualidad, string Origen, string Observaciones, string Oficina);
+
+    private async Task<List<FilaReporteAsistencia>> ConstruirReporteAsistenciaAsync(
+        DateTime desde, DateTime hasta, string? empleado, string? departamento, string? buscar,
+        RelojEvaluacionAsistenciaUnificadaService evaluador,
+        RelojClasificacionMovimientosService clasificador, CancellationToken ct)
+    {
         var marcas = await ConsultaChecadasUnificadas(
             desde, hasta, empleado, departamento, null).ToListAsync(ct);
 
@@ -64,33 +229,10 @@ public sealed partial class IndexModel
             .ToList();
 
         if (claves.Count > 1048575)
-            return BadRequest(
+            throw new ArgumentException(
                 "El reporte excede el límite de filas de una hoja de Excel (1,048,575 jornadas más encabezado).");
 
-        using var libro = new XLWorkbook();
-        var hoja = libro.AddWorksheet("Asistencia diaria");
-
-        string[] columnas =
-        {
-            "Colaborador",
-            "ID / código",
-            "Área",
-            "Fecha",
-            "Entrada",
-            "Salida a comer",
-            "Regreso de comer",
-            "Salida",
-            "Horas registradas",
-            "Puntualidad",
-            "Origen",
-            "Estado jornada",
-            "Observaciones",
-            "Oficina / ubicación"
-        };
-
-        Encabezado(hoja, columnas);
-
-        int fila = 2;
+        var filas = new List<FilaReporteAsistencia>();
 
         foreach (var k in claves)
         {
@@ -257,19 +399,12 @@ public sealed partial class IndexModel
             // DATOS GENERALES DE LA JORNADA
             // =====================================================
 
-            Texto(hoja.Cell(fila, 1), primero.Nombre);
-
-            Texto(
-                hoja.Cell(fila, 2),
-                Identidad(
-                    excluirDigital ? null : primero.EmpleadoId,
-                    registros
-                        .Where(x => x.Fuente == "BIOTIME")
-                        .Select(x => x.Codigo)));
-
-            Texto(hoja.Cell(fila, 3), primero.Departamento);
-
-            hoja.Cell(fila, 4).Value = dia;
+            var identidad = Identidad(excluirDigital ? null : primero.EmpleadoId,
+                registros.Where(x => x.Fuente == "BIOTIME").Select(x => x.Codigo));
+            if (!string.IsNullOrWhiteSpace(buscar) &&
+                !(primero.Nombre ?? "").Contains(buscar, StringComparison.OrdinalIgnoreCase) &&
+                !identidad.Contains(buscar, StringComparison.OrdinalIgnoreCase))
+                continue;
 
             // =====================================================
             // COLUMNAS DE CHECADAS
@@ -279,17 +414,6 @@ public sealed partial class IndexModel
                 .Select(tipo => vistas.SingleOrDefault(
                     m => m.Tipo == tipo))
                 .ToArray();
-
-            int[] indices = { 5, 6, 7, 8 };
-
-            for (int i = 0; i < 4; i++)
-            {
-                if (seleccion[i] is { } m)
-                {
-                    hoja.Cell(fila, indices[i]).Value =
-                        m.Marca.FechaHora.TimeOfDay.TotalDays;
-                }
-            }
 
             // =====================================================
             // PUNTUALIDAD
@@ -469,8 +593,7 @@ public sealed partial class IndexModel
                 puntualidad = "Por revisar";
             }
 
-            Texto(hoja.Cell(fila, 10), puntualidad);
-            Color(hoja.Cell(fila, 10), puntualidad);
+
 
             // =====================================================
             // HORAS REGISTRADAS
@@ -480,6 +603,7 @@ public sealed partial class IndexModel
             // =====================================================
 
             bool horasCalculadas = false;
+            double? horasDias = null;
 
             if (completa &&
                 contexto?.Estado != "ConflictoMovimientos")
@@ -496,14 +620,14 @@ public sealed partial class IndexModel
 
                 if (tiempo > TimeSpan.Zero)
                 {
-                    hoja.Cell(fila, 9).Value = tiempo.TotalDays;
+                    horasDias = tiempo.TotalDays;
                     horasCalculadas = true;
                 }
             }
             else if (cortoCompleto &&
                      contexto?.Estado != "ConflictoMovimientos")
             {
-                hoja.Cell(fila, 9).Value =
+                horasDias =
                     (
                         seleccion[3]!.Marca.FechaHora -
                         seleccion[0]!.Marca.FechaHora
@@ -516,13 +640,12 @@ public sealed partial class IndexModel
             // ORIGEN
             // =====================================================
 
-            Texto(
-                hoja.Cell(fila, 11),
+            var origen =
                 registros.Select(x => x.Fuente).Distinct().Count() > 1
                     ? "Mixto"
                     : registros[0].Fuente == "BIOTIME"
                         ? "Biométrico"
-                        : "Reloj Checador");
+                        : "Reloj Checador";
 
             // =====================================================
             // OBSERVACIONES Y TRAZABILIDAD
@@ -645,11 +768,11 @@ public sealed partial class IndexModel
 
             if (textoNotas.Length > 31000)
             {
-                return BadRequest(
+                throw new ArgumentException(
                     "Una jornada contiene demasiado detalle para una celda de Excel. Consulta sus marcas originales en el módulo.");
             }
 
-            Texto(hoja.Cell(fila, 13), textoNotas);
+
 
             var ubicaciones = registros
                 .Select(x => x.Oficina)
@@ -658,91 +781,16 @@ public sealed partial class IndexModel
                 .OrderBy(x => x)
                 .ToList();
 
-            Texto(
-                hoja.Cell(fila, 14),
-                ubicaciones.Count > 0
-                    ? string.Join(" | ", ubicaciones)
-                    : "Oficina no identificada"
-            );
-
-            fila++;
+            filas.Add(new FilaReporteAsistencia(
+                primero.Nombre ?? "", identidad, primero.Departamento ?? "", dia,
+                seleccion[0]?.Marca.FechaHora.TimeOfDay,
+                seleccion[1]?.Marca.FechaHora.TimeOfDay,
+                seleccion[2]?.Marca.FechaHora.TimeOfDay,
+                seleccion[3]?.Marca.FechaHora.TimeOfDay,
+                horasDias, puntualidad == "Retardo potencial" ? "Retardo" : puntualidad, origen, textoNotas,
+                ubicaciones.Count > 0 ? string.Join(" | ", ubicaciones) : "Oficina no identificada"));
         }
-
-        // =========================================================
-        // FORMATO FINAL DEL EXCEL
-        // =========================================================
-
-        for (int f = 2; f < fila; f++)
-        {
-            var estadoFila = hoja.Cell(f, 12).GetString();
-            var notaFila = hoja.Cell(f, 13).GetString();
-
-            Texto(
-                hoja.Cell(f, 13),
-                string.Join(
-                    " | ",
-                    new[]
-                    {
-                        notaFila,
-                        estadoFila is
-                            "Sin vinculación" or
-                            "Sin evaluar" or
-                            "Por revisar"
-                            ? ""
-                            : estadoFila
-                    }
-                    .Where(x => !string.IsNullOrWhiteSpace(x))
-                    .Distinct()));
-        }
-
-        hoja.Column(12).Delete();
-        hoja.Cell(1, 12).Value = "Estado / observaciones";
-        hoja.Cell(1, 9).Value = "Horas registradas";
-
-        if (fila > 2)
-        {
-            hoja.Range(2, 4, fila - 1, 4)
-                .Style.DateFormat.Format = "dd/mm/yyyy";
-
-            foreach (int c in new[] { 5, 6, 7, 8 })
-            {
-                hoja.Range(2, c, fila - 1, c)
-                    .Style.NumberFormat.Format = "hh:mm:ss";
-            }
-
-            hoja.Range(2, 9, fila - 1, 9)
-                .Style.NumberFormat.Format = "[h]:mm";
-
-            hoja.Range(1, 1, fila - 1, 13).SetAutoFilter();
-        }
-
-        hoja.Columns(1, 11).AdjustToContents(10, 42);
-        hoja.Column(12).Width = 78;
-        hoja.Column(13).Width = 35;
-        hoja.Column(13).Style.Alignment.WrapText = true;
-        hoja.Column(1).Width = 38;
-        hoja.Column(2).Width = 22;
-        hoja.Column(10).Width = 24;
-
-        foreach (int c in new[] { 5, 6, 7, 8 })
-            hoja.Column(c).Width = 15;
-
-        hoja.Column(9).Width = 19;
-
-        if (fila > 2)
-            hoja.Rows(2, fila - 1).AdjustToContents();
-
-        using var ms = new MemoryStream();
-        libro.SaveAs(ms);
-
-        return File(
-            ms.ToArray(),
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            $"INTRANET_Asistencia_{desde:yyyyMMdd}_{hasta:yyyyMMdd}.xlsx");
-
-        // =========================================================
-        // FUNCIONES AUXILIARES
-        // =========================================================
+        return filas;
 
         static string Identidad(
             int? id,
@@ -767,62 +815,5 @@ public sealed partial class IndexModel
                 }.Where(x => x.Length > 0));
         }
 
-        static void Encabezado(
-            IXLWorksheet h,
-            string[] cols)
-        {
-            for (int i = 0; i < cols.Length; i++)
-                h.Cell(1, i + 1).Value = cols[i];
-
-            var r = h.Range(1, 1, 1, cols.Length);
-
-            r.Style.Font.Bold = true;
-            r.Style.Font.FontColor = XLColor.White;
-            r.Style.Fill.BackgroundColor =
-                XLColor.FromHtml("#21166B");
-
-            h.SheetView.FreezeRows(1);
-        }
-
-        static void Texto(
-            IXLCell c,
-            string? v)
-        {
-            var t = v ?? "";
-
-            if (t.Length > 32000)
-                t = t[..32000];
-
-            if (t.TrimStart() is { Length: > 0 } x &&
-                "=+-@".Contains(x[0]))
-            {
-                t = "'" + t;
-            }
-
-            c.SetValue(t);
-            c.Style.NumberFormat.Format = "@";
-        }
-
-        static void Color(
-            IXLCell c,
-            string estado)
-        {
-            var colores =
-                estado.StartsWith("A tiempo", StringComparison.Ordinal)
-                    ? ("#E6F5EC", "#167347")
-                    : estado.Contains("potencial")
-                        ? ("#FCE8E8", "#B42318")
-                        : estado is "Por revisar"
-                            ? ("#FFF3D6", "#986500")
-                            : estado == "Sin checadas"
-                                ? ("#E8F0FA", "#29527A")
-                                : ("#F0F0F3", "#62626D");
-
-            c.Style.Fill.BackgroundColor =
-                XLColor.FromHtml(colores.Item1);
-
-            c.Style.Font.FontColor =
-                XLColor.FromHtml(colores.Item2);
-        }
     }
 }
