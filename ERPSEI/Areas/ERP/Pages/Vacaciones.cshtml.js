@@ -482,7 +482,7 @@ async function abrirDetalleVacacionesEquipo(
 
         $("#tdEquipoTomadas")
             .text(
-                `${Number(data.tomadas || 0).toFixed(2)} días`
+                `${Number(data.tomadas || 0).toFixed(2)} días (reservados: ${Number(data.reservadas || 0).toFixed(2)})`
             );
 
         $("#tdEquipoVencidas")
@@ -901,7 +901,7 @@ function initTableVacacionesEquipo() {
                 },
                 {
                     title:
-                        "Tomadas",
+                        "Tomadas y reservadas",
 
                     field:
                         "tomadas",
@@ -2156,7 +2156,7 @@ function cargarResumenVacaciones() {
                     "tdTomadas"
                 )
                 .innerText =
-                `${resp.tomadas.toFixed(2)} días`;
+                `${resp.tomadas.toFixed(2)} días (reservados: ${Number(resp.reservadas || 0).toFixed(2)})`;
 
 
             document
@@ -2925,7 +2925,7 @@ function cargarVacacionesAcumuladas() {
                             </td>
 
                             <td>
-                                ${Number(item.numeroDias || 0).toFixed(1)} días
+                                ${Number(item.numeroDias || 0).toFixed(2)} días
                             </td>
 
                             <td>
@@ -3565,54 +3565,39 @@ function exportarHistorialVacacionesUsuarios() {
         "/ERP/Vacaciones?handler=ExportarHistorialVacacionesUsuarios";
 }
 
+// Solo mostrar avisos explícitamente autorizados por el servidor.
+let versionAvisoVacacionesPorVencer = 0;
+
 function cargarAvisoVacacionesPorVencer() {
-    $.get(
-        "/ERP/Vacaciones?handler=AvisoVacacionesPorVencer",
+    const version = ++versionAvisoVacacionesPorVencer;
+    const fila = $("#rowAvisoVacacionesPorVencer");
+    const alerta = fila.find(".alert");
 
-        function(resp) {
+    fila.addClass("d-none");
+    alerta.empty();
 
-            if (
-                !resp ||
-                !resp.mostrar
-            ) {
+    return $.ajax({
+        url: "/ERP/Vacaciones?handler=AvisoVacacionesPorVencer",
+        method: "GET",
+        cache: false,
+        dataType: "json"
+    }).done(function(resp) {
+        if (version !== versionAvisoVacacionesPorVencer) return;
 
-                $("#rowAvisoVacacionesPorVencer")
-                    .addClass(
-                        "d-none"
-                    );
-
-                return;
-            }
-
-
-            $("#lblDiasPorVencer")
-                .text(
-                    resp.dias
-                );
-
-
-            $("#lblFechaVencimientoVacaciones")
-                .text(
-                    resp.fechaVencimiento
-                );
-
-
-            const mensaje =
-                resp.mensaje ||
-                `Tienes ${resp.dias} día(s) de vacaciones próximos a vencer. Fecha límite: ${resp.fechaVencimiento}.`;
-
-
-            const alerta = $("#rowAvisoVacacionesPorVencer .alert");
-            alerta.empty().append($("<i>").addClass("bi bi-exclamation-triangle-fill me-2"));
-            alerta.append(document.createTextNode(mensaje));
-
-
-            $("#rowAvisoVacacionesPorVencer")
-                .removeClass(
-                    "d-none"
-                );
+        if (!resp || resp.mostrar !== true ||
+            !Number.isFinite(Number(resp.dias)) || Number(resp.dias) <= 0 ||
+            typeof resp.mensaje !== "string" || !resp.mensaje.trim()) {
+            return;
         }
-    );
+
+        alerta.append($("<i>").addClass("bi bi-exclamation-triangle-fill me-2"));
+        alerta.append(document.createTextNode(resp.mensaje));
+        fila.removeClass("d-none");
+    }).fail(function() {
+        if (version !== versionAvisoVacacionesPorVencer) return;
+        fila.addClass("d-none");
+        alerta.empty();
+    });
 }
 
 function onCerrarClick() {
@@ -3683,7 +3668,14 @@ function descargarLayoutVacaciones() {
         "/ERP/Vacaciones?handler=DescargarLayoutImportacionVacaciones";
 }
 
+let tokenImportacionVacaciones = null;
+let importacionVacacionesEnCurso = false;
+
 function importarVacaciones() {
+    if (importacionVacacionesEnCurso) return;
+    tokenImportacionVacaciones = null;
+    const botonConfirmar = document.getElementById("btnGuardarImportacionVacaciones");
+    if (botonConfirmar) botonConfirmar.disabled = true;
     const input =
         document.getElementById(
             "archivoImportarVacaciones"
@@ -3715,6 +3707,8 @@ function importarVacaciones() {
     );
 
 
+    importacionVacacionesEnCurso = true;
+    input.disabled = true;
     fetch(
         "/ERP/Vacaciones?handler=ImportarVacaciones",
 
@@ -3763,17 +3757,11 @@ function importarVacaciones() {
                     );
 
 
-                if (btnGuardar) {
-
-                    btnGuardar.disabled =
-                        false;
-                }
+                tokenImportacionVacaciones = resp.datos?.tokenImportacion || null;
+                if (btnGuardar) btnGuardar.disabled = !tokenImportacionVacaciones;
 
 
-                showSuccess(
-                    "Importar vacaciones",
-                    resp.mensaje
-                );
+                if (tokenImportacionVacaciones) showSuccess("Importar vacaciones", resp.mensaje);
             }
         )
 
@@ -3785,12 +3773,18 @@ function importarVacaciones() {
                     "Ocurrió un error al leer el archivo."
                 );
             }
-        );
+        ).finally(() => { importacionVacacionesEnCurso = false; input.disabled = false; });
 }
 
 function guardarImportacionVacaciones() {
+    if (importacionVacacionesEnCurso || !tokenImportacionVacaciones) return;
+    const token = tokenImportacionVacaciones;
+    tokenImportacionVacaciones = null;
+    importacionVacacionesEnCurso = true;
+    const confirmar = document.getElementById("btnGuardarImportacionVacaciones");
+    if (confirmar) confirmar.disabled = true;
     fetch(
-        "/ERP/Vacaciones?handler=GuardarImportacionVacaciones",
+        "/ERP/Vacaciones?handler=GuardarImportacionVacaciones&tokenImportacion=" + encodeURIComponent(token),
 
         {
             method:
@@ -3883,7 +3877,7 @@ function guardarImportacionVacaciones() {
                     "Ocurrió un error al guardar la importación."
                 );
             }
-        );
+        ).finally(() => { importacionVacacionesEnCurso = false; });
 }
 
 // =========================================================
@@ -4257,9 +4251,7 @@ function renderizarTablaVacacionesEmpleados() {
         // Saldo base importado
 
         agregarCelda(
-            Number(
-                x.saldoImportado || 0
-            ).toFixed(2),
+            x.saldoImportado == null ? "Sin importar" : Number(x.saldoImportado).toFixed(2),
             "text-center"
         );
 
@@ -4796,11 +4788,11 @@ async function guardarAjusteSaldoVacaciones() {
 
     let ajusteGuardado = false;
 
-            let conflictoSaldo = false;
+    let conflictoSaldo = false;
 
-            let mensajeResultado = "";
+    let mensajeResultado = "";
 
-            let resultadoAjuste = null;
+    let resultadoAjuste = null;
 
     try {
 
@@ -4917,123 +4909,123 @@ async function guardarAjusteSaldoVacaciones() {
     // ACTUALIZAR INFORMACIÓN DESPUÉS DEL GUARDADO
     // =====================================================
 
-            // =====================================================
-            // ACTUALIZACIÓN INMEDIATA DESPUÉS DEL GUARDADO
-            // =====================================================
+    // =====================================================
+    // ACTUALIZACIÓN INMEDIATA DESPUÉS DEL GUARDADO
+    // =====================================================
 
-            if (ajusteGuardado) {
+    if (ajusteGuardado) {
 
-                const idEmpleado =
-                    Number(resultadoAjuste.empleadoId);
+        const idEmpleado =
+            Number(resultadoAjuste.empleadoId);
 
-                const saldoActualizado =
-                    Number(resultadoAjuste.nuevoSaldo);
+        const saldoActualizado =
+            Number(resultadoAjuste.nuevoSaldo);
 
-                const diasAjustados =
-                    Number(resultadoAjuste.diasAjuste);
+        const diasAjustados =
+            Number(resultadoAjuste.diasAjuste);
 
-                // =================================================
-                // ACTUALIZAR ÚNICAMENTE AL COLABORADOR MODIFICADO
-                // =================================================
+        // =================================================
+        // ACTUALIZAR ÚNICAMENTE AL COLABORADOR MODIFICADO
+        // =================================================
 
-                vacacionesEmpleadosData =
-                    vacacionesEmpleadosData.map(x => {
+        vacacionesEmpleadosData =
+            vacacionesEmpleadosData.map(x => {
 
-                        if (
-                            Number(x.empleadoId) !== idEmpleado
-                        ) {
-                            return x;
-                        }
+                if (
+                    Number(x.empleadoId) !== idEmpleado
+                ) {
+                    return x;
+                }
 
-                        return {
-                            ...x,
+                return {
+                    ...x,
 
-                            saldoActual:
-                                saldoActualizado,
+                    saldoActual:
+                        saldoActualizado,
 
-                            ajustesIndividuales:
-                                Math.round(
-                                    (
-                                        Number(x.ajustesIndividuales || 0) +
-                                        diasAjustados
-                                    ) * 100
-                                ) / 100
-                        };
-                    });
+                    ajustesIndividuales:
+                        Math.round(
+                            (
+                                Number(x.ajustesIndividuales || 0) +
+                                diasAjustados
+                            ) * 100
+                        ) / 100
+                };
+            });
 
-                // =================================================
-                // CONSERVAR LOS REGISTROS FILTRADOS
-                // =================================================
+        // =================================================
+        // CONSERVAR LOS REGISTROS FILTRADOS
+        // =================================================
 
-                vacacionesEmpleadosFiltrados =
-                    vacacionesEmpleadosFiltrados.map(x => {
+        vacacionesEmpleadosFiltrados =
+            vacacionesEmpleadosFiltrados.map(x => {
 
-                        if (
-                            Number(x.empleadoId) !== idEmpleado
-                        ) {
-                            return x;
-                        }
+                if (
+                    Number(x.empleadoId) !== idEmpleado
+                ) {
+                    return x;
+                }
 
-                        return vacacionesEmpleadosData.find(
-                            e =>
-                                Number(e.empleadoId) === idEmpleado
-                        ) || x;
-                    });
+                return vacacionesEmpleadosData.find(
+                    e =>
+                        Number(e.empleadoId) === idEmpleado
+                ) || x;
+            });
 
-                // =================================================
-                // CERRAR FORMULARIO Y ACTUALIZAR TABLA
-                // =================================================
+        // =================================================
+        // CERRAR FORMULARIO Y ACTUALIZAR TABLA
+        // =================================================
 
-                cerrarEdicionSaldoVacaciones();
+        cerrarEdicionSaldoVacaciones();
 
-                renderizarTablaVacacionesEmpleados();
+        renderizarTablaVacacionesEmpleados();
 
-                // =================================================
-                // MOSTRAR CONFIRMACIÓN INMEDIATAMENTE
-                // =================================================
+        // =================================================
+        // MOSTRAR CONFIRMACIÓN INMEDIATAMENTE
+        // =================================================
 
-                showSuccess(
-                    "Vacaciones",
-                    mensajeResultado
+        showSuccess(
+            "Vacaciones",
+            mensajeResultado
+        );
+
+        // =================================================
+        // ACTUALIZIZAR INFORMACIÓN COMPLEMENTARIA
+        // SIN BLOQUEAR EL MENSAJE DE CONFIRMACIÓN
+        // =================================================
+
+        setTimeout(() => {
+
+            obtenerDiasDisponibles();
+
+            cargarResumenVacaciones();
+
+            cargarVacacionesAcumuladas();
+
+            cargarVacacionesTomadas();
+
+            cargarAvisoVacacionesPorVencer();
+
+            window.dispatchEvent(
+                new Event(
+                    "intranet:saldo-vacaciones-actualizado"
+                )
+            );
+
+            if (
+                tableVacacionesEquipo &&
+                tableVacacionesEquipo.length
+            ) {
+
+                tableVacacionesEquipo.bootstrapTable(
+                    "refresh"
                 );
-
-                // =================================================
-                // ACTUALIZIZAR INFORMACIÓN COMPLEMENTARIA
-                // SIN BLOQUEAR EL MENSAJE DE CONFIRMACIÓN
-                // =================================================
-
-                setTimeout(() => {
-
-                    obtenerDiasDisponibles();
-
-                    cargarResumenVacaciones();
-
-                    cargarVacacionesAcumuladas();
-
-                    cargarVacacionesTomadas();
-
-                    cargarAvisoVacacionesPorVencer();
-
-                    window.dispatchEvent(
-                        new Event(
-                            "intranet:saldo-vacaciones-actualizado"
-                        )
-                    );
-
-                    if (
-                        tableVacacionesEquipo &&
-                        tableVacacionesEquipo.length
-                    ) {
-
-                        tableVacacionesEquipo.bootstrapTable(
-                            "refresh"
-                        );
-                    }
-
-                }, 0);
-
-                return;
             }
+
+        }, 0);
+
+        return;
+    }
 
     // =====================================================
     // RECARGAR INFORMACIÓN SI EXISTE UN CONFLICTO
@@ -5258,6 +5250,11 @@ function descargarVacacionesEmpleadosInfo() {
 }
 
 function pintarResultadoImportacionVacaciones(resp) {
+    const escapar = valor => {
+        const nodo = document.createElement("span");
+        nodo.textContent = String(valor ?? "");
+        return nodo.innerHTML;
+    };
     const resumen =
         document.getElementById(
             "resumenImportacionVacaciones"
@@ -5314,7 +5311,7 @@ function pintarResultadoImportacionVacaciones(resp) {
 
             <br>
 
-            Revisa la información y presiona
+            Una celda vacía no modifica el saldo; 0 sí lo actualiza. Corrige todos los errores antes de guardar. Revisa la información y presiona
             <strong>
                 Guardar importación
             </strong>
@@ -5354,15 +5351,15 @@ function pintarResultadoImportacionVacaciones(resp) {
                         </td>
 
                         <td>
-                            ${x.empleado || ""}
+                            ${escapar(x.empleado)}
                         </td>
 
                         <td>
-                            ${x.email || ""}
+                            ${escapar(x.email)}
                         </td>
 
                         <td>
-                            ${Number(x.saldoAnterior || 0).toFixed(2)}
+                            ${x.saldoAnterior == null ? "Sin importar" : Number(x.saldoAnterior).toFixed(2)}
                         </td>
 
                         <td class="fw-bold text-success">
@@ -5406,19 +5403,19 @@ function pintarResultadoImportacionVacaciones(resp) {
                         </td>
 
                         <td>
-                            ${x.empleado || ""}
+                            ${escapar(x.empleado)}
                         </td>
 
                         <td>
-                            ${x.email || ""}
+                            ${escapar(x.email)}
                         </td>
 
                         <td>
-                            ${x.saldo || ""}
+                            ${escapar(x.saldo)}
                         </td>
 
                         <td class="text-danger">
-                            ${x.motivo || ""}
+                            ${escapar(x.motivo)}
                         </td>
 
                     </tr>
@@ -5489,3 +5486,11 @@ function confirmarAjusteVacacionesModal(nombre, anterior, nuevo) {
         try { dialogo.showModal(); } catch (error) { controlador.abort(); reject(error); }
     });
 }
+
+
+// La confirmación pertenece exclusivamente al archivo previsualizado.
+document.getElementById("archivoImportarVacaciones")?.addEventListener("change", () => {
+    tokenImportacionVacaciones = null;
+    const btn = document.getElementById("btnGuardarImportacionVacaciones");
+    if (btn) btn.disabled = true;
+});

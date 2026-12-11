@@ -316,7 +316,7 @@
                                                         <td class="text-end" id="tdAcumuladas">0.0 días</td>
                                                     </tr>
                                                     <tr>
-                                                        <td>@Localizer["TomadasField"]</td>
+                                                        <td>Tomadas y reservadas</td>
                                                         <td class="text-end" id="tdTomadas">0.0 días</td>
                                                     </tr>
                                                     <tr>
@@ -342,12 +342,7 @@
 
                         <div class="row mb-3 d-none" id="rowAvisoVacacionesPorVencer">
                             <div class="col-12">
-                                <div class="alert alert-warning border-0 rounded-4 shadow-sm mb-0">
-                                    <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                                    Tienes <strong id="lblDiasPorVencer">0</strong> día(s) de vacaciones próximos a caducar.
-                                    Fecha límite:
-                                    <strong id="lblFechaVencimientoVacaciones"></strong>.
-                                </div>
+                                <div class="alert alert-warning border-0 rounded-4 shadow-sm mb-0" role="status" aria-live="polite"></div>
                             </div>
                         </div>
 
@@ -523,7 +518,7 @@
                                     </tr>
 
                                     <tr>
-                                        <td>Tomadas</td>
+                                        <td>Tomadas y reservadas</td>
                                         <td class="text-end fw-bold"
                                             id="tdEquipoTomadas">
                                             0.0 días
@@ -1048,7 +1043,7 @@
 
             <div class="modal-body">
                 <div class="alert alert-info">
-                    Descarga el layout, modifica únicamente la columna <strong>Saldo Vacaciones</strong> y vuelve a importarlo.
+                    Descarga el layout y modifica únicamente la columna <strong>Saldo Vacaciones</strong>. El saldo base debe incluir los movimientos aplicados hasta el corte, sin restar solicitudes pendientes. Una celda vacía no modifica el saldo; cero sí lo actualiza.
                 </div>
 
                 <div class="row g-3 align-items-end mb-4">
@@ -1078,8 +1073,8 @@
                                 <th>Fila</th>
                                 <th>Empleado</th>
                                 <th>Email</th>
-                                <th>Saldo anterior</th>
-                                <th>Nuevo saldo</th>
+                                <th>Saldo base anterior</th>
+                                <th>Nuevo saldo base</th>
                             </tr>
                         </thead>
                         <tbody id="tbodyImportacionVacacionesOk">
@@ -1545,7 +1540,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
-    <script src="~/../Areas/ERP/Pages/Vacaciones.cshtml.js?v=e3c87a5ab6be"></script>
+    <script src="~/../Areas/ERP/Pages/Vacaciones.cshtml.js?v=20261211-v2"></script>
 
     <script type="text/javascript">
         var cultureName = "@cultureName";
