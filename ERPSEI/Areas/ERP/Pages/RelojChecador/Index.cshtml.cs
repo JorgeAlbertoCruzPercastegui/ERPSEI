@@ -11,7 +11,7 @@ using System.Security.Claims;
 namespace ERPSEI.Areas.ERP.Pages.RelojChecador;
 
 [Authorize]
-public sealed class IndexModel : PageModel
+public sealed partial class IndexModel : PageModel
 {
     private readonly ApplicationDbContext _db;
     private readonly RelojGeocercaService _geocercas;
@@ -326,6 +326,8 @@ public sealed class IndexModel : PageModel
         public Guid IdempotencyKey { get; set; }
 
         public IFormFile? Fotografia { get; set; }
+        public string? MotivoSalidaAnticipada { get; set; }
+        public string? TipoSalidaAnticipada { get; set; }
     }
 
     // =====================================================
@@ -510,10 +512,34 @@ public sealed class IndexModel : PageModel
                 })
                 .ToList();
 
+        var controlHO = new RelojActividadHOService(_db);
+        var configHO = await controlHO.ConfiguracionAsync(ct);
+        RelojActividadHOService.Estado? estadoHO = null;
+        if (jornada?.Modalidad == "Remoto")
+        {
+            var entidad = await _db.RC_Jornadas.AsNoTracking()
+                .SingleAsync(x => x.Id == jornada.Id && x.UserId == userId, ct);
+            var marcasHO = await _db.RC_Checadas.AsNoTracking()
+                .Where(x => x.JornadaId == entidad.Id && x.EstadoValidacion == "Validada")
+                .ToListAsync(ct);
+            estadoHO = await controlHO.CalcularAsync(entidad, ahoraUtc, marcasHO, ct);
+        }
+
+        var salidaHO = jornada?.Modalidad == "Remoto" && jornada.Estado == "Abierta"
+            ? await new RelojSalidaAnticipadaService(_db).ActivaAsync(jornada.Id, userId, ct)
+            : null;
+
         return new JsonResult(new
         {
             success = true,
             servidorUtc = ahoraUtc,
+            salidaAnticipada = salidaHO == null ? null : new
+            {
+                estado = salidaHO.Estado,
+                horaPrevistaUtc = DateTime.SpecifyKind(salidaHO.HoraPrevistaUtc, DateTimeKind.Utc)
+            },
+            controlHO = estadoHO,
+            configHO,
 
             colaborador = new
             {
@@ -816,7 +842,9 @@ public sealed class IndexModel : PageModel
             CapturadaUtc: input.CapturadaUtc,
             Fotografia: input.Fotografia,
             IdempotencyKey: input.IdempotencyKey,
-            IpObservada: HttpContext.Connection.RemoteIpAddress?.ToString()
+            IpObservada: HttpContext.Connection.RemoteIpAddress?.ToString(),
+            MotivoSalidaAnticipada: input.MotivoSalidaAnticipada,
+            TipoSalidaAnticipada: input.TipoSalidaAnticipada
         );
 
         // El servicio vuelve a validar GPS,

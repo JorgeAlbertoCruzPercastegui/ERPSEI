@@ -1,0 +1,66 @@
+﻿@page
+@model ERPSEI.Areas.ERP.Pages.RelojChecador.PoliticasHOModel
+@{
+    ViewData["Title"] = "Políticas de jornada Home Office";
+    ViewData["BodyClass"] = "module-main-theme catalogo-page rc-page";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/RelojChecador.css" asp-append-version="true" />
+}
+<div class="container rc-container">
+    <div class="rc-heading mb-4">
+        <div>
+            <h2><i class="bi bi-gear"></i> Políticas de jornada Home Office</h2>
+            <p>Configuración exclusiva de las jornadas remotas de INTRANET.</p>
+        </div>
+        <a class="btn btn-outline-primary" asp-area="ERP" asp-page="/BioTime/Analytics/Index">Regresar a asistencias</a>
+    </div>
+    @if (!string.IsNullOrEmpty(Model.Mensaje))
+    {
+        <div class="alert alert-success" role="status">@Model.Mensaje</div>
+    }
+    <form method="post" class="card rc-card mb-4">
+        <div class="card-body">
+            <div asp-validation-summary="All" class="text-danger"></div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label asp-for="Objetivo" class="form-label">Objetivo predeterminado de nuevas jornadas (minutos efectivos)</label>
+                    <input asp-for="Objetivo" type="number" min="1" max="1440" required class="form-control" />
+                    <small class="text-muted">480 minutos = 8 horas. Las jornadas ya iniciadas mantienen su objetivo.</small>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="Inactividad" class="form-label">Aviso tras inactividad observable (minutos)</label>
+                    <input asp-for="Inactividad" type="number" min="5" max="120" required class="form-control" />
+                </div>
+                <div class="col-12 form-check ms-2">
+                    <input asp-for="Detectar" class="form-check-input" />
+                    <label asp-for="Detectar" class="form-check-label">Solicitar confirmación de actividad</label>
+                </div>
+                <div class="col-12 form-check ms-2">
+                    <input asp-for="ValidarObjetivo" class="form-check-input" />
+                    <label asp-for="ValidarObjetivo" class="form-check-label">Exigir objetivo para salida ordinaria</label>
+                </div>
+            </div>
+            <div class="alert alert-info mt-3">
+                Las pausas personales confirmadas no cuentan como tiempo efectivo. Cerrar la INTRANET o expirar la sesión no pausa la jornada. Los avisos no confirmados conservan el tiempo y requieren revisión al cierre.
+            </div>
+            <button type="submit" class="btn rc-submit">Guardar política</button>
+        </div>
+    </form>
+    <div class="card rc-card">
+        <div class="card-body">
+            <h5>Auditoría Home Office (últimos 100 eventos)</h5>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead><tr><th>Fecha México</th><th>Usuario</th><th>Jornada</th><th>Acción</th><th>Resultado</th><th>Detalle</th></tr></thead>
+                    <tbody>
+                        @foreach (var e in Model.Eventos)
+                        {
+                            <tr><td>@Model.Hora(e.FechaUtc)</td><td>@e.Usuario</td><td>@e.Jornada</td><td>@e.Accion</td><td>@e.Resultado</td><td>@Model.MostrarDetalle(e)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

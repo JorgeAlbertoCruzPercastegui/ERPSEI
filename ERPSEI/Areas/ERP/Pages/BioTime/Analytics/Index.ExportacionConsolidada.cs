@@ -595,45 +595,46 @@ public sealed partial class IndexModel
 
 
 
+            // Una entrada sin salida definitiva exige revisión,
+            // aunque haya sido puntual o tenga retardo potencial.
+            // Conservar la evaluación previa para las observaciones.
+            bool entradaSinSalida =
+                seleccion[0] != null && seleccion[3] == null;
+
+            var puntualidadOriginal = puntualidad;
+
+            if (entradaSinSalida)
+                puntualidad = "Por revisar";
+
             // =====================================================
             // HORAS REGISTRADAS
             // =====================================================
-            // No calcular horas si falta salida definitiva.
-            // No convertir tres marcas en jornada completa.
+            // Duración bruta entre entrada y salida definitiva.
+            // No descontar comida ni exigir sus dos movimientos.
+            // Aplica a cualquier origen, horario o estado de revisión.
             // =====================================================
 
             bool horasCalculadas = false;
+            bool salidaAnteriorEntrada = false;
             double? horasDias = null;
 
-            if (completa &&
-                contexto?.Estado != "ConflictoMovimientos")
+            if (seleccion[0] is { } entradaHoras &&
+                seleccion[3] is { } salidaHoras)
             {
-                var tiempo =
-                    (
-                        seleccion[3]!.Marca.FechaHora -
-                        seleccion[0]!.Marca.FechaHora
-                    ) -
-                    (
-                        seleccion[2]!.Marca.FechaHora -
-                        seleccion[1]!.Marca.FechaHora
-                    );
+                var tiempo = salidaHoras.Marca.FechaHora -
+                             entradaHoras.Marca.FechaHora;
 
-                if (tiempo > TimeSpan.Zero)
+                if (tiempo >= TimeSpan.Zero)
                 {
                     horasDias = tiempo.TotalDays;
                     horasCalculadas = true;
                 }
-            }
-            else if (cortoCompleto &&
-                     contexto?.Estado != "ConflictoMovimientos")
-            {
-                horasDias =
-                    (
-                        seleccion[3]!.Marca.FechaHora -
-                        seleccion[0]!.Marca.FechaHora
-                    ).TotalDays;
-
-                horasCalculadas = true;
+                else
+                {
+                    // Evitar duraciones negativas sin inventar otra fecha.
+                    salidaAnteriorEntrada = true;
+                    puntualidad = "Por revisar";
+                }
             }
 
             // =====================================================
@@ -652,6 +653,33 @@ public sealed partial class IndexModel
             // =====================================================
 
             var notas = new List<string>();
+
+            if (horasCalculadas)
+            {
+                notas.Add(
+                    "Horas registradas: tiempo entre entrada y salida, " +
+                    "sin descontar comida; no equivale a horas efectivas.");
+            }
+
+            if (salidaAnteriorEntrada)
+            {
+                notas.Add(
+                    "La salida es anterior a la entrada; " +
+                    "no se puede calcular una duración válida.");
+            }
+
+            if (entradaSinSalida)
+            {
+                notas.Add(
+                    "Jornada incompleta: existe registro de entrada, " +
+                    "pero falta la checada de salida definitiva.");
+
+                if (puntualidadOriginal == "Retardo potencial" &&
+                    !limiteUsado.HasValue)
+                {
+                    notas.Add("Entrada posterior a la tolerancia.");
+                }
+            }
 
             if (bajaActual)
                 notas.Add(
@@ -697,6 +725,8 @@ public sealed partial class IndexModel
             if (horasCalculadas &&
                 (calculoVisual ||
                  corto ||
+                 !completa ||
+                 contexto?.Estado == "ConflictoMovimientos" ||
                  !fuenteCompatible ||
                  !contextoSeguro))
             {
@@ -727,7 +757,7 @@ public sealed partial class IndexModel
                     string.Join(", ", faltantes) + ".");
             }
 
-            if (puntualidad == "Retardo potencial" &&
+            if (puntualidadOriginal == "Retardo potencial" &&
                 limiteUsado.HasValue &&
                 seleccion[0] != null)
             {

@@ -325,96 +325,96 @@
     <summary class="fw-semibold mb-2">
         Consultas biométricas históricas (referencia)
     </summary>
-<div class="alert alert-light border small mt-3" role="note">Los resúmenes, análisis y exportaciones de esta sección siguen siendo exclusivamente biométricos. Utiliza códigos y departamentos originales de BioTime o todos los colaboradores. El filtro de origen aplica únicamente a la consulta unificada.</div>
-<!-- Resumen diario biométrico anterior. -->
-<div class="card biotime-analytics-panel mb-4" id="bioResumenSeccion">
-    <div class="card-header d-flex flex-wrap align-items-center gap-2">
-        <strong>Resumen diario biométrico (referencia)</strong>
-        <small class="text-muted fw-normal">Primera y última checada por colaborador; no representa horas efectivamente trabajadas.</small>
-    </div>
-    <div class="card-body">
-        <div class="row g-3 align-items-end mb-3">
-            <div class="col-lg-5 col-md-7">
-                <label for="bioResumenBuscar" class="form-label">Buscar en resumen diario</label>
-                <div class="input-group">
-                    <span class="input-group-text"><i class="bi bi-search"></i></span>
-                    <input id="bioResumenBuscar" type="search" class="form-control" placeholder="Nombre, código o departamento" autocomplete="off" />
+    <div class="alert alert-light border small mt-3" role="note">Los resúmenes, análisis y exportaciones de esta sección siguen siendo exclusivamente biométricos. Utiliza códigos y departamentos originales de BioTime o todos los colaboradores. El filtro de origen aplica únicamente a la consulta unificada.</div>
+    <!-- Resumen diario biométrico anterior. -->
+    <div class="card biotime-analytics-panel mb-4" id="bioResumenSeccion">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <strong>Resumen diario biométrico (referencia)</strong>
+            <small class="text-muted fw-normal">Primera y última checada por colaborador; no representa horas efectivamente trabajadas.</small>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-lg-5 col-md-7">
+                    <label for="bioResumenBuscar" class="form-label">Buscar en resumen diario</label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input id="bioResumenBuscar" type="search" class="form-control" placeholder="Nombre, código o departamento" autocomplete="off" />
+                    </div>
+                </div>
+                <div class="col-lg-7 col-md-5 text-md-end">
+                    <small class="text-muted" id="bioResumenEstado" aria-live="polite">Selecciona ambas fechas para consultar información.</small>
                 </div>
             </div>
-            <div class="col-lg-7 col-md-5 text-md-end">
-                <small class="text-muted" id="bioResumenEstado" aria-live="polite">Selecciona ambas fechas para consultar información.</small>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Colaborador</th>
+                            <th>Departamento</th>
+                            <th>Primera checada</th>
+                            <th>Última checada</th>
+                            <th>Total</th>
+                            <th>Tiempo entre extremos</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bioResumenTabla">
+                        <tr><td colspan="7" class="text-center text-muted py-4">Selecciona ambas fechas para consultar información.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="biotime-table-pagination mt-3">
+                <div class="biotime-table-pagination-left">
+                    <span>Mostrar</span>
+                    <select class="form-select form-select-sm" id="bioResumenTamano" aria-label="Registros por página del resumen diario">
+                        <option value="10" selected>10</option>
+                        <option value="15">15</option>
+                        <option value="20">20</option>
+                        <option value="25">25</option>
+                        <option value="50">50</option>
+                    </select>
+                    <span>registros</span>
+                </div>
+                <div class="biotime-table-pagination-info" id="bioResumenInfoPagina" aria-live="polite">0 registros</div>
+                <nav class="biotime-table-pagination-actions" aria-label="Paginación del resumen diario">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="bioResumenAnterior" aria-label="Página anterior del resumen" disabled><i class="bi bi-chevron-left"></i></button>
+                    <span id="bioResumenNumeroPagina" class="biotime-table-page">1 / 1</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="bioResumenSiguiente" aria-label="Página siguiente del resumen" disabled><i class="bi bi-chevron-right"></i></button>
+                </nav>
             </div>
         </div>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th>Fecha</th>
-                        <th>Colaborador</th>
-                        <th>Departamento</th>
-                        <th>Primera checada</th>
-                        <th>Última checada</th>
-                        <th>Total</th>
-                        <th>Tiempo entre extremos</th>
-                    </tr>
-                </thead>
-                <tbody id="bioResumenTabla">
-                    <tr><td colspan="7" class="text-center text-muted py-4">Selecciona ambas fechas para consultar información.</td></tr>
-                </tbody>
-            </table>
-        </div>
-        <div class="biotime-table-pagination mt-3">
-            <div class="biotime-table-pagination-left">
-                <span>Mostrar</span>
-                <select class="form-select form-select-sm" id="bioResumenTamano" aria-label="Registros por página del resumen diario">
-                    <option value="10" selected>10</option>
-                    <option value="15">15</option>
-                    <option value="20">20</option>
-                    <option value="25">25</option>
-                    <option value="50">50</option>
-                </select>
-                <span>registros</span>
+    </div>
+
+    <!-- Analítica por departamentos; indicadores de actividad biométrica, NO de puntualidad. -->
+    <div class="card biotime-analytics-panel mb-4" id="bioDeptSeccion">
+        <div class="card-header"><strong>Analítica por departamento</strong></div>
+        <div class="card-body">
+            <p class="text-muted small">Comparativa de actividad biométrica por departamento. No equivale a asistencia cumplida ni horas trabajadas.</p>
+            <div class="row g-3 mb-3">
+                <div class="col-md-4"><div class="biotime-kpi-card"><span>Días-colaborador con actividad</span><strong id="bioDiasPersona">—</strong></div></div>
+                <div class="col-md-4"><div class="biotime-kpi-card"><span>Promedio de checadas por día-colaborador</span><strong id="bioPromedio">—</strong></div></div>
+                <div class="col-md-4 d-flex align-items-end"><button type="button" id="bioExportarChecadas" class="btn btn-outline-primary w-100" disabled><i class="bi bi-file-earmark-excel me-1"></i>Excel de checadas</button></div>
             </div>
-            <div class="biotime-table-pagination-info" id="bioResumenInfoPagina" aria-live="polite">0 registros</div>
-            <nav class="biotime-table-pagination-actions" aria-label="Paginación del resumen diario">
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="bioResumenAnterior" aria-label="Página anterior del resumen" disabled><i class="bi bi-chevron-left"></i></button>
-                <span id="bioResumenNumeroPagina" class="biotime-table-page">1 / 1</span>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="bioResumenSiguiente" aria-label="Página siguiente del resumen" disabled><i class="bi bi-chevron-right"></i></button>
-            </nav>
+            <div style="height:300px"><canvas id="bioDeptChart"></canvas></div>
+            <div class="d-flex justify-content-end my-3"><button type="button" id="bioExportarResumen" class="btn btn-outline-primary" disabled><i class="bi bi-file-earmark-excel me-1"></i>Excel de resumen diario</button></div>
+            <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Departamento</th><th>Colaboradores con actividad</th><th>Días-colaborador</th><th>Checadas</th><th>Promedio diario</th></tr></thead><tbody id="bioDeptTabla"><tr><td colspan="5" class="text-center text-muted py-4">Selecciona ambas fechas para consultar.</td></tr></tbody></table></div>
+            <small id="bioDeptEstado" class="text-muted" aria-live="polite">Sin periodo seleccionado</small>
         </div>
     </div>
-</div>
 
-<!-- Analítica por departamentos; indicadores de actividad biométrica, NO de puntualidad. -->
-<div class="card biotime-analytics-panel mb-4" id="bioDeptSeccion">
-    <div class="card-header"><strong>Analítica por departamento</strong></div>
-    <div class="card-body">
-        <p class="text-muted small">Comparativa de actividad biométrica por departamento. No equivale a asistencia cumplida ni horas trabajadas.</p>
-        <div class="row g-3 mb-3">
-            <div class="col-md-4"><div class="biotime-kpi-card"><span>Días-colaborador con actividad</span><strong id="bioDiasPersona">—</strong></div></div>
-            <div class="col-md-4"><div class="biotime-kpi-card"><span>Promedio de checadas por día-colaborador</span><strong id="bioPromedio">—</strong></div></div>
-            <div class="col-md-4 d-flex align-items-end"><button type="button" id="bioExportarChecadas" class="btn btn-outline-primary w-100" disabled><i class="bi bi-file-earmark-excel me-1"></i>Excel de checadas</button></div>
+
+    <div class="card biotime-analytics-panel mb-4" id="bioColabSeccion">
+        <div class="card-header"><strong>Analítica por colaborador</strong></div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-lg-5"><label class="form-label" for="bioColabBuscar">Buscar colaborador</label><input class="form-control" id="bioColabBuscar" type="search" placeholder="Nombre, código o departamento" /></div>
+                <div class="col-lg-3"><label class="form-label" for="bioColabTamano">Mostrar registros</label><select class="form-select" id="bioColabTamano"><option value="10">10</option><option value="15">15</option><option value="20">20</option><option value="25">25</option><option value="50">50</option></select></div>
+                <div class="col-lg-4"><small class="text-muted" id="bioColabEstado">Selecciona ambas fechas.</small></div>
+            </div>
+            <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Colaborador</th><th>Departamento</th><th>Checadas</th><th>Días con actividad</th><th>Primera checada del periodo</th><th>Última checada del periodo</th></tr></thead><tbody id="bioColabTabla"><tr><td colspan="6" class="text-center text-muted py-4">Selecciona ambas fechas.</td></tr></tbody></table></div>
+            <div class="biotime-table-pagination mt-3"><div id="bioColabInfoPagina" class="biotime-table-pagination-info">0 registros</div><nav class="biotime-table-pagination-actions" aria-label="Paginación de colaboradores"><button type="button" id="bioColabAnterior" class="btn btn-sm btn-outline-secondary" disabled>Anterior</button><span id="bioColabNumeroPagina" class="biotime-table-page">1 / 1</span><button type="button" id="bioColabSiguiente" class="btn btn-sm btn-outline-secondary" disabled>Siguiente</button></nav></div>
         </div>
-        <div style="height:300px"><canvas id="bioDeptChart"></canvas></div>
-        <div class="d-flex justify-content-end my-3"><button type="button" id="bioExportarResumen" class="btn btn-outline-primary" disabled><i class="bi bi-file-earmark-excel me-1"></i>Excel de resumen diario</button></div>
-        <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Departamento</th><th>Colaboradores con actividad</th><th>Días-colaborador</th><th>Checadas</th><th>Promedio diario</th></tr></thead><tbody id="bioDeptTabla"><tr><td colspan="5" class="text-center text-muted py-4">Selecciona ambas fechas para consultar.</td></tr></tbody></table></div>
-        <small id="bioDeptEstado" class="text-muted" aria-live="polite">Sin periodo seleccionado</small>
     </div>
-</div>
-
-
-<div class="card biotime-analytics-panel mb-4" id="bioColabSeccion">
-    <div class="card-header"><strong>Analítica por colaborador</strong></div>
-    <div class="card-body">
-        <div class="row g-3 align-items-end mb-3">
-            <div class="col-lg-5"><label class="form-label" for="bioColabBuscar">Buscar colaborador</label><input class="form-control" id="bioColabBuscar" type="search" placeholder="Nombre, código o departamento" /></div>
-            <div class="col-lg-3"><label class="form-label" for="bioColabTamano">Mostrar registros</label><select class="form-select" id="bioColabTamano"><option value="10">10</option><option value="15">15</option><option value="20">20</option><option value="25">25</option><option value="50">50</option></select></div>
-            <div class="col-lg-4"><small class="text-muted" id="bioColabEstado">Selecciona ambas fechas.</small></div>
-        </div>
-        <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Colaborador</th><th>Departamento</th><th>Checadas</th><th>Días con actividad</th><th>Primera checada del periodo</th><th>Última checada del periodo</th></tr></thead><tbody id="bioColabTabla"><tr><td colspan="6" class="text-center text-muted py-4">Selecciona ambas fechas.</td></tr></tbody></table></div>
-        <div class="biotime-table-pagination mt-3"><div id="bioColabInfoPagina" class="biotime-table-pagination-info">0 registros</div><nav class="biotime-table-pagination-actions" aria-label="Paginación de colaboradores"><button type="button" id="bioColabAnterior" class="btn btn-sm btn-outline-secondary" disabled>Anterior</button><span id="bioColabNumeroPagina" class="biotime-table-page">1 / 1</span><button type="button" id="bioColabSiguiente" class="btn btn-sm btn-outline-secondary" disabled>Siguiente</button></nav></div>
-    </div>
-</div>
 
 </details>
 <details hidden id="bioGrupoCalendario" class="bio-group mb-3">
@@ -440,6 +440,17 @@
 <section id="bioPaneAdministracion"
          data-bio-pane="administracion"
          hidden>
+    @if (User.IsInRole("Administrador") || User.IsInRole("Administrador TH"))
+    {
+        <div class="card biotime-analytics-panel mb-3">
+            <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div><strong>Políticas de jornada Home Office</strong><div class="small text-muted">Objetivo, inactividad y auditoría de pausas.</div></div>
+                <a asp-area="ERP" asp-page="/RelojChecador/PoliticasHO" class="btn btn-outline-primary">Administrar políticas HO</a>
+                <a asp-area="ERP" asp-page="/RelojChecador/SalidasAnticipadas" class="btn btn-outline-primary">Autorizar salidas HO</a>
+            </div>
+        </div>
+    }
+
     <details id="bioGrupoSincronizacion" class="bio-group mb-3">
         <summary>Historial de sincronización BioTime</summary><div class="bio-group-content">
 

@@ -16,7 +16,9 @@ public sealed record RelojRegistroSolicitud(
     DateTime CapturadaUtc,
     IFormFile Fotografia,
     Guid IdempotencyKey,
-    string? IpObservada = null
+    string? IpObservada = null,
+    string? MotivoSalidaAnticipada = null,
+    string? TipoSalidaAnticipada = null
 );
 
 public sealed record RelojRegistroResultado(
@@ -365,7 +367,28 @@ public sealed class RelojChecadasService
 
             var siguiente = Secuencia[indice];
 
-            if (solicitud.TipoMovimiento != siguiente)
+            var motivoSalida = solicitud.MotivoSalidaAnticipada?.Trim();
+            var tipoAnticipada = solicitud.TipoSalidaAnticipada;
+            bool anticipada = tipoAnticipada == "Autorizada" || tipoAnticipada == "Emergencia";
+            if ((tipoAnticipada != null && !anticipada) ||
+                (anticipada && solicitud.TipoMovimiento != "Salida") ||
+                (!anticipada && !string.IsNullOrWhiteSpace(motivoSalida)))
+                return Error("TIPO_SALIDA_INVALIDO", "Selecciona el flujo de salida correspondiente.");
+            if (tipoAnticipada == "Emergencia" && (string.IsNullOrWhiteSpace(motivoSalida) || motivoSalida.Length > 180))
+                return Error("MOTIVO_INVALIDO", "Indica el motivo de emergencia (máximo 180 caracteres).");
+
+            var servicioSalida = new RelojSalidaAnticipadaService(_db);
+            RC_SolicitudSalidaAnticipada? salidaActiva = null;
+            if (jornada != null && solicitud.TipoMovimiento == "Salida")
+                salidaActiva = await servicioSalida.ActivaAsync(jornada.Id, solicitud.UserId, ct);
+            if (tipoAnticipada == "Autorizada" &&
+                (salidaActiva?.Estado != "Aprobada" || salidaActiva.HoraPrevistaUtc > ahoraUtc))
+                return Error("SALIDA_NO_AUTORIZADA", "No existe una autorización vigente para esta hora. Si es una emergencia, utiliza el registro de emergencia.");
+            if (anticipada && (jornada == null || indice < 1))
+                return Error("JORNADA_INCONSISTENTE", "Debes registrar tu entrada antes de una salida anticipada.");
+
+            if (solicitud.TipoMovimiento != siguiente &&
+                !(anticipada && jornada != null && indice >= 1))
             {
                 return Error(
                     "SECUENCIA_INVALIDA",
@@ -417,13 +440,27 @@ public sealed class RelojChecadasService
                     Estado = "Abierta",
                     Modalidad = modalidad,
                     InicioUtc = ahoraUtc,
-                    MinutosObjetivo = 480,
+                    MinutosObjetivo = (await new RelojActividadHOService(_db).ConfiguracionAsync(ct)).Objetivo,
                     RequiereRevision = false,
                     CreadoUtc = ahoraUtc
                 };
 
                 _db.RC_Jornadas.Add(jornada);
             }
+
+            // Validar cierre y pausas antes de guardar evidencia.
+            var actividadHO = new RelojActividadHOService(_db);
+            RelojActividadHOService.Estado? estadoHO = jornada.Id > 0
+                ? await actividadHO.CalcularAsync(jornada, ahoraUtc, anteriores, ct)
+                : null;
+            if (solicitud.TipoMovimiento == "Salida" && estadoHO == null)
+                return Error("JORNADA_INCONSISTENTE", "No se encontró una jornada válida.");
+            if (estadoHO?.Pausada == true && !anticipada)
+                return Error("PAUSA_ACTIVA", "Reanuda tu pausa personal antes de registrar el movimiento.");
+            if (solicitud.TipoMovimiento == "Salida" && estadoHO != null &&
+                estadoHO.ValidarObjetivo && estadoHO.SegundosEfectivos < jornada.MinutosObjetivo * 60d &&
+                !anticipada)
+                return Error("OBJETIVO_PENDIENTE", "No has cumplido el objetivo de jornada. Solicita autorización de salida anticipada o registra la salida real de emergencia.");
 
             // Señal orientativa: distancia mínima descontando la precisión
             // de ambas posiciones. Nunca rechaza ni altera la checada.
@@ -547,33 +584,25 @@ public sealed class RelojChecadasService
 
             if (solicitud.TipoMovimiento == "Salida")
             {
-                var inicioComida =
-                    anteriores[1].FechaHoraUtc;
-
-                var regresoComida =
-                    anteriores[2].FechaHoraUtc;
-
-                var transcurridos =
-                    ahoraUtc - jornada.InicioUtc;
-
-                var descanso =
-                    regresoComida - inicioComida;
-
-                var efectivos =
-                    transcurridos - descanso;
-
-                minutosEfectivos = Math.Max(
-                    0,
-                    (int)Math.Floor(
-                        efectivos.TotalMinutes));
-
+                minutosEfectivos = Math.Max(0, (int)Math.Floor(estadoHO!.SegundosEfectivos / 60d));
                 var menorObjetivo = minutosEfectivos.Value < jornada.MinutosObjetivo;
                 jornada.Estado = "Cerrada";
                 jornada.FinUtc = ahoraUtc;
                 jornada.MinutosEfectivos = minutosEfectivos;
 
+                if (estadoHO.Pausada)
+                    actividadHO.Agregar(solicitud.UserId, RelojActividadHOService.Fin, "CIERRE", null, jornada.Id, ahoraUtc);
                 if (menorObjetivo)
                     AgregarRevision(jornada, "JORNADA_MENOR_OBJETIVO");
+                if (estadoHO.Pendiente)
+                    AgregarRevision(jornada, "HO_INACTIVIDAD_PENDIENTE");
+                if (anticipada)
+                {
+                    // Una autorización no altera las horas realmente trabajadas.
+                    AgregarRevision(jornada, tipoAnticipada == "Emergencia" ? "HO_SALIDA_EMERGENCIA" : "HO_SALIDA_AUTORIZADA");
+                    actividadHO.Agregar(solicitud.UserId, RelojActividadHOService.SalidaAnticipada,
+                        tipoAnticipada == "Emergencia" ? "REVISION" : "AUTORIZADA", null, jornada.Id, ahoraUtc);
+                }
             }
 
             if (desplazamientoImprobable)
@@ -595,6 +624,10 @@ public sealed class RelojChecadasService
                 throw new InvalidOperationException(
                     "No fue posible obtener los identificadores de registro.");
             }
+
+            if (solicitud.TipoMovimiento == "Salida")
+                await servicioSalida.RegistrarCierreAsync(jornada, salidaActiva, tipoAnticipada,
+                    motivoSalida, minutosEfectivos!.Value, ahoraUtc, ct);
 
             // =====================================================
             // AUDITORÍA

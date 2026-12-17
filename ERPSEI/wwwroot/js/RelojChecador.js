@@ -19,6 +19,134 @@
     let fotoTomadaEn = 0;
     let registrando = false;
     let claveSolicitud = null;
+    let lecturaMonotona = 0;
+    let ultimaInteraccion = performance.now();
+    let ultimoTick = performance.now();
+    let ocupadoActividad = false;
+    let estadoValido = false;
+    let canalHO = null;
+
+    function esHOAbierta() {
+        return estadoValido && estado?.colaborador?.homeOfficeAutorizado === true &&
+            estado?.jornada?.estado === "Abierta" && estado?.jornada?.modalidad === "Remoto";
+    }
+
+    function segundosEfectivos() {
+        const c = estado?.controlHO;
+        if (!c) return 0;
+        const avanzando = esHOAbierta() && !c.pausada && !c.comida;
+        return Math.max(0, Number(c.segundosEfectivos) +
+            (avanzando ? Math.max(0, performance.now() - lecturaMonotona) / 1000 : 0));
+    }
+
+    function objetivoPendiente() {
+        return !!estado?.controlHO?.validarObjetivo &&
+            segundosEfectivos() < Math.max(1, Number(estado?.jornada?.objetivoMinutos) || 480) * 60;
+    }
+
+    function crearControlesHO() {
+        if ($("rcControlHO")) return;
+        const tarjeta = $("rcCronometro").closest(".rc-timer-card");
+        if (!tarjeta) return;
+        const panel = document.createElement("section");
+        panel.id = "rcControlHO";
+        panel.className = "card rc-card mb-4";
+        panel.hidden = true;
+        panel.innerHTML = `<div class="card-body">
+            <h5>Control de jornada Home Office</h5>
+            <div class="row g-2 text-center mb-3">
+              <div class="col-4"><div class="border rounded p-2"><small>Transcurrido</small><strong class="d-block" id="rcTotalHO">00:00:00</strong></div></div>
+              <div class="col-4"><div class="border rounded p-2"><small>Comida</small><strong class="d-block" id="rcComidaHO">00:00:00</strong></div></div>
+              <div class="col-4"><div class="border rounded p-2"><small>Pausas</small><strong class="d-block" id="rcPausaHO">00:00:00</strong></div></div>
+            </div>
+            <div class="d-grid gap-2">
+              <button type="button" class="btn btn-outline-primary" id="rcBtnPausaHO">Iniciar pausa personal</button>
+              <button type="button" class="btn btn-outline-primary" id="rcBtnReanudarHO" hidden>Reanudar jornada</button>
+              <a class="btn btn-outline-primary" href="/ERP/RelojChecador/SalidasAnticipadas">Solicitudes de salida anticipada</a>
+              <button type="button" class="btn btn-outline-secondary" id="rcActualizarSalidaHO">Actualizar autorización</button>
+              <p id="rcEstadoSalidaHO" class="small text-muted mb-0" role="status"></p>
+              <button type="button" class="btn btn-outline-success" id="rcBtnAnticipadaHO" hidden>Registrar salida autorizada</button>
+              <button type="button" class="btn btn-outline-danger" id="rcBtnEmergenciaHO">Registrar salida por emergencia</button>
+            </div>
+            <div id="rcAvisoHO" class="alert alert-warning mt-3 mb-0" role="status" hidden>
+              <strong>Confirma tu actividad</strong>
+              <p class="small mb-2">Se detectó falta de interacción en el reloj. Si estabas trabajando en otra aplicación, reunión o llamada, confirma trabajo. Si el tramo previo al aviso fue una pausa personal, confírmala; se descontará únicamente ese tramo. Si aún estás en pausa, inicia una pausa personal.</p>
+              <div class="d-grid gap-2">
+                <button type="button" class="btn btn-outline-success" id="rcTrabajoHO">Estaba trabajando</button>
+                <button type="button" class="btn btn-outline-warning" id="rcConfirmarPausaHO">Confirmar pausa del tramo observado</button>
+              </div>
+            </div>
+            <small class="text-muted d-block mt-2">Cerrar sesión o trabajar fuera de esta página no pausa tu jornada.</small>
+        </div>`;
+        tarjeta.insertAdjacentElement("afterend", panel);
+        $("rcBtnPausaHO").addEventListener("click", () => actividadHO("pausar"));
+        $("rcBtnReanudarHO").addEventListener("click", () => actividadHO("reanudar"));
+        $("rcTrabajoHO").addEventListener("click", () => actividadHO("trabajo"));
+        $("rcConfirmarPausaHO").addEventListener("click", () => {
+            if (window.confirm("¿Confirmas que el tramo anterior al aviso fue una pausa personal?"))
+                actividadHO("confirmarPausa");
+        });
+        $("rcBtnAnticipadaHO").addEventListener("click", () => registrarMovimiento("Autorizada"));
+        $("rcBtnEmergenciaHO").addEventListener("click", () => registrarMovimiento("Emergencia"));
+        $("rcActualizarSalidaHO").addEventListener("click", async () => {
+            if (registrando || ocupadoActividad) return;
+            try { await cargarEstado(); } catch (e) { alerta(e.message, "warning"); }
+        });
+    }
+
+    async function actividadHO(accion) {
+        if (!esHOAbierta() || ocupadoActividad || registrando) return;
+        ocupadoActividad = true;
+        actualizarBoton();
+        try {
+            const body = new FormData();
+            body.append("jornadaId", String(estado.jornada.id));
+            body.append("accion", accion);
+            const r = await fetch(`${baseUrl}?handler=ActividadHO`, {
+                method: "POST", credentials: "same-origin",
+                headers: { "RequestVerificationToken": token(), "X-Requested-With": "XMLHttpRequest" }, body
+            });
+            if (r.status === 401 || r.status === 403) {
+                estadoValido = false;
+                throw new Error("Sesión expirada o autorización no vigente. Inicia sesión nuevamente; tu jornada no se ha pausado.");
+            }
+            const data = await r.json();
+            if (!r.ok || !data.success) throw new Error(data.message || "No fue posible registrar la actividad.");
+            await cargarEstado();
+            canalHO?.postMessage("actualizar");
+            if (accion !== "avisar") alerta(data.message, "success");
+        } catch (e) {
+            alerta(e.message || "No fue posible registrar la actividad.", "warning");
+        } finally {
+            ocupadoActividad = false;
+            ultimaInteraccion = performance.now();
+            actualizarBoton();
+        }
+    }
+
+    function revisarInactividad() {
+        const ahora = performance.now();
+        // Solo se considera observación continua de la página visible y enfocada.
+        // No se interpreta suspensión, cierre o cambio de aplicación como pausa.
+        if (document.visibilityState !== "visible" || !document.hasFocus() ||
+            ahora - ultimoTick > 5000 || !esHOAbierta() || !estado?.controlHO?.detectar ||
+            estado.controlHO.pausada || estado.controlHO.comida || estado.controlHO.pendiente ||
+            ocupadoActividad || registrando) {
+            ultimaInteraccion = ahora;
+        } else if (ahora - ultimaInteraccion >= Number(estado.controlHO.tolerancia || 20) * 60000) {
+            ultimaInteraccion = ahora;
+            actividadHO("avisar");
+        }
+        ultimoTick = ahora;
+    }
+
+    function mensajeGPS(error) {
+        if (error?.code === 1) return "Permiso de ubicación denegado. Permite la ubicación del sitio en el navegador y sistema operativo y vuelve a intentar.";
+        if (error?.code === 2) return "No se pudo obtener la posición. Verifica la ubicación del dispositivo.";
+        if (error?.code === 3) return "La ubicación tardó demasiado. Inténtalo nuevamente.";
+        return error?.message || "No se pudo obtener la ubicación.";
+    }
+
 
     function alerta(texto, tipo = "info") {
         const elemento = $("rcAlerta");
@@ -73,6 +201,13 @@
             || "Movimiento";
     }
 
+    function puedeSalidaAutorizada() {
+        const s = estado?.salidaAnticipada;
+        const horaServidor = Date.parse(estado?.servidorUtc) + Math.max(0, performance.now() - lecturaMonotona);
+        return esHOAbierta() && s?.estado === "Aprobada" &&
+            horaServidor >= Date.parse(s.horaPrevistaUtc);
+    }
+
     function actualizarBoton() {
         const boton = $("rcBtnRegistrar");
         if (!boton) return;
@@ -80,11 +215,13 @@
         const codigo = siguienteCodigo();
 
         boton.disabled =
-        registrando ||
-        estado?.colaborador?.homeOfficeAutorizado !== true ||
-        !codigo ||
-        !fotoBlob ||
-        Date.now() - fotoTomadaEn > 60000;
+            registrando || ocupadoActividad || !estadoValido ||
+            estado?.colaborador?.homeOfficeAutorizado !== true ||
+            !codigo ||
+            estado?.controlHO?.pausada ||
+            (codigo === "Salida" && objetivoPendiente()) ||
+            !fotoBlob ||
+            Date.now() - fotoTomadaEn > 60000;
 
         boton.textContent =
             estado?.jornada?.estado === "Cerrada"
@@ -92,6 +229,34 @@
                 : codigo
                     ? `Registrar ${nombreMovimiento(codigo).toLowerCase()}`
                     : "Jornada finalizada";
+        if (codigo === "Salida" && objetivoPendiente())
+            boton.textContent = "Salida ordinaria: objetivo pendiente";
+        if (estado?.controlHO?.pausada)
+            boton.textContent = "Reanuda la pausa para continuar";
+        const c = estado?.controlHO;
+        const panel = $("rcControlHO");
+        if (panel) {
+            panel.hidden = !esHOAbierta();
+            $("rcBtnPausaHO").hidden = !!c?.pausada;
+            $("rcBtnPausaHO").disabled = ocupadoActividad || registrando || !!c?.comida;
+            $("rcBtnReanudarHO").hidden = !c?.pausada;
+            $("rcBtnReanudarHO").disabled = ocupadoActividad || registrando;
+            const salida = estado?.salidaAnticipada;
+            const aprobada = salida?.estado === "Aprobada";
+            const lista = puedeSalidaAutorizada();
+            const requiereFoto = ocupadoActividad || registrando || !fotoBlob || Date.now() - fotoTomadaEn > 60000;
+            $("rcBtnAnticipadaHO").hidden = !aprobada;
+            $("rcBtnAnticipadaHO").disabled = requiereFoto || !lista;
+            $("rcBtnEmergenciaHO").disabled = requiereFoto;
+            $("rcEstadoSalidaHO").textContent = salida?.estado === "Pendiente"
+                ? "Salida anticipada pendiente de autorización."
+                : aprobada ? (lista ? "Salida autorizada: captura fotografía y registra el movimiento."
+                    : "Salida aprobada para las " + horaLocal(salida.horaPrevistaUtc) + ".")
+                    : "Sin solicitud de salida anticipada activa.";
+            $("rcAvisoHO").hidden = !c?.pendiente;
+            $("rcTrabajoHO").disabled = ocupadoActividad || registrando;
+            $("rcConfirmarPausaHO").disabled = ocupadoActividad || registrando || !!c?.comida || !!c?.pausada;
+        }
     }
 
     function pintarMovimientos() {
@@ -145,176 +310,49 @@
     }
 
     
-function actualizarCronometro() {
-
-    const jornada = estado?.jornada;
-
-    const cronometro = $("rcCronometro");
-
-    const barra = $("rcBarra");
-
-    const descripcion = $("rcTiempoDescripcion");
-
-    const meta = $("rcMeta");
-
-    if (!jornada?.inicioUtc) {
-
-        cronometro.textContent = "00:00:00";
-
-        barra.style.width = "0%";
-
-        descripcion.textContent =
-            "Sin jornada activa";
-
-        meta.textContent =
-            "Meta de referencia: 8 horas efectivas";
-
-        return;
-    }
-
-    const inicio =
-        new Date(jornada.inicioUtc).getTime();
-
-    if (!Number.isFinite(inicio)) return;
-
-    const cerrada =
-        jornada.estado === "Cerrada";
-
-    const finRegistrado = jornada.finUtc
-        ? new Date(jornada.finUtc).getTime()
-        : NaN;
-
-    // El cronómetro solo se detiene cuando
-    // finaliza oficialmente la jornada.
-
-    if (cerrada && !Number.isFinite(finRegistrado)) {
-
-        descripcion.textContent =
-            "Jornada finalizada · Hora de salida no disponible";
-
-        return;
-    }
-
-    const fin = cerrada
-        ? finRegistrado
-        : Date.now();
-
-    const transcurridoMs =
-        Math.max(0, fin - inicio);
-
-    const segundosTranscurridos =
-        transcurridoMs / 1000;
-
-    const pausa = movimientos.find(
-        x => x.tipo === "SalidaComer"
-    );
-
-    const regreso = movimientos.find(
-        x => x.tipo === "RegresoComer"
-    );
-
-    let descansoMs = 0;
-
-    if (pausa) {
-
-        const inicioComida =
-            new Date(pausa.fechaHoraUtc).getTime();
-
-        const finComida = regreso
-
-            ? new Date(
-                regreso.fechaHoraUtc
-            ).getTime()
-
-            : fin;
-
-        if (
-            Number.isFinite(inicioComida) &&
-            Number.isFinite(finComida)
-        ) {
-
-            descansoMs = Math.max(
-                0,
-                Math.min(fin, finComida) -
-                Math.max(inicio, inicioComida)
-            );
+    function actualizarCronometro() {
+        const j = estado?.jornada, c = estado?.controlHO;
+        const crono = $("rcCronometro");
+        if (!j || !c) {
+            crono.textContent = "00:00:00";
+            $("rcBarra").style.width = "0%";
+            $("rcTiempoDescripcion").textContent = "Sin jornada activa";
+            $("rcMeta").textContent = `Meta: ${formatoTiempo((estado?.configHO?.objetivo || 480) * 60)} efectivas`;
+            return;
+        }
+        const delta = esHOAbierta() ? Math.max(0, performance.now() - lecturaMonotona) / 1000 : 0;
+        const efectivos = segundosEfectivos();
+        const objetivo = Math.max(1, Number(j.objetivoMinutos) || 480) * 60;
+        crono.textContent = formatoTiempo(efectivos);
+        $("rcBarra").style.width = `${Math.min(100, efectivos / objetivo * 100)}%`;
+        $("rcMeta").textContent = `Meta: ${formatoTiempo(objetivo)} · Restante: ${formatoTiempo(Math.max(0, objetivo - efectivos))}`;
+        $("rcTiempoDescripcion").textContent = !estadoValido ? "Último estado consultado · vuelve a iniciar sesión"
+            : j.estado === "Cerrada" ? (j.requiereRevision ? "Jornada finalizada · Por revisar" : "Jornada finalizada")
+                : c.pausada ? "Pausa personal · Cronómetro pausado"
+                    : c.comida ? "Comida · Cronómetro pausado"
+                        : c.pendiente ? "Confirma actividad · Tiempo en curso"
+                            : "Jornada activa · Tiempo efectivo";
+        if ($("rcTotalHO")) {
+            $("rcTotalHO").textContent = formatoTiempo(Number(c.segundosTotales) + delta);
+            $("rcComidaHO").textContent = formatoTiempo(Number(c.segundosComida) + (c.comida ? delta : 0));
+            $("rcPausaHO").textContent = formatoTiempo(Number(c.segundosPausa) + (c.pausada ? delta : 0));
         }
     }
-
-    const segundosEfectivos =
-
-        cerrada && jornada.minutosEfectivos != null
-
-            ? Math.max(
-                0,
-                Number(jornada.minutosEfectivos) * 60
-            )
-
-            : Math.max(
-                0,
-                (transcurridoMs - descansoMs) / 1000
-            );
-
-    const objetivoMinutos = Math.max(
-        1,
-        Number(jornada.objetivoMinutos) || 480
-    );
-
-    // Cronómetro principal:
-    // muestra el tiempo total de jornada.
-
-    cronometro.textContent =
-        formatoTiempo(segundosTranscurridos);
-
-    // Barra de progreso:
-    // representa el trabajo efectivo.
-
-    barra.style.width =
-
-        `${Math.min(
-            100,
-            segundosEfectivos /
-            (objetivoMinutos * 60) * 100
-        )}%`;
-
-    meta.textContent =
-
-        `Tiempo efectivo: ` +
-        `${formatoTiempo(segundosEfectivos)} · ` +
-        `Meta: ${objetivoMinutos / 60} h`;
-
-    if (cerrada) {
-
-        descripcion.textContent =
-
-            jornada.requiereRevision
-
-                ? "Jornada finalizada · Pendiente de revisión por TH"
-
-                : "Jornada finalizada";
-
-    } else if (pausa && !regreso) {
-
-        descripcion.textContent =
-            "Descanso en curso · Jornada activa";
-
-    } else {
-
-        descripcion.textContent =
-            "Jornada activa · Tiempo transcurrido";
-    }
-    }
-
 
     async function cargarEstado() {
         const respuesta = await fetch(
             `${baseUrl}?handler=Estado`,
             {
                 credentials: "same-origin",
-                cache: "no-store"
+                cache: "no-store", headers: { "X-Requested-With": "XMLHttpRequest" }
             }
         );
 
+        if (respuesta.status === 401 || respuesta.status === 403 || respuesta.redirected) {
+            estadoValido = false;
+            actualizarBoton();
+            throw new Error("Sesión expirada o autorización no vigente. Vuelve a iniciar sesión.");
+        }
         const data = await respuesta.json();
 
         if (!respuesta.ok || !data.success) {
@@ -324,15 +362,17 @@ function actualizarCronometro() {
         }
 
         estado = data;
+        estadoValido = true;
+        lecturaMonotona = performance.now();
         movimientos = data.movimientos || [];
 
         $("rcNombre").textContent =
             data.colaborador?.nombre || "—";
 
         $("rcOficina").textContent =
-                        data.colaborador?.homeOfficeAutorizado === true
-                            ? "Home Office autorizado"
-                            : "Sin autorización vigente";
+            data.colaborador?.homeOfficeAutorizado === true
+                ? "Home Office autorizado"
+                : "Sin autorización vigente";
 
         $("rcEstadoJornada").textContent =
             data.jornada?.estado === "Cerrada"
@@ -406,12 +446,17 @@ function actualizarCronometro() {
                     method: "POST",
                     credentials: "same-origin",
                     headers: {
-                        "RequestVerificationToken": token()
+                        "RequestVerificationToken": token(), "X-Requested-With": "XMLHttpRequest"
                     },
                     body: datos
                 }
             );
 
+            if (respuesta.status === 401 || respuesta.status === 403 || respuesta.redirected) {
+                estadoValido = false;
+                actualizarBoton();
+                throw new Error("Sesión expirada o acceso denegado. Inicia sesión nuevamente.");
+            }
             const resultado = await respuesta.json();
 
             const valido =
@@ -436,10 +481,10 @@ function actualizarCronometro() {
             badge("rcGpsBadge", "No validada", false);
 
             $("rcGpsDetalle").textContent =
-                error.message || "No se obtuvo ubicación.";
+                mensajeGPS(error);
 
             alerta(
-                "No fue posible verificar la ubicación.",
+                mensajeGPS(error),
                 "warning"
             );
         } finally {
@@ -568,8 +613,9 @@ function actualizarCronometro() {
         );
     }
 
-    async function registrarMovimiento() {
-        if (registrando || !fotoBlob) return;
+    async function registrarMovimiento(tipoAnticipada = null) {
+        const anticipada = tipoAnticipada === "Autorizada" || tipoAnticipada === "Emergencia";
+        if (registrando || ocupadoActividad || !fotoBlob || !estadoValido) return;
 
         if (Date.now() - fotoTomadaEn > 60000) {
             alerta(
@@ -580,8 +626,21 @@ function actualizarCronometro() {
             return;
         }
 
-        const codigo = siguienteCodigo();
-        if (!codigo) return;
+        let motivo = "";
+        if (anticipada && !esHOAbierta()) return;
+        if (tipoAnticipada === "Autorizada" && !puedeSalidaAutorizada()) {
+            alerta("La autorización aún no permite registrar la salida.", "warning");
+            return;
+        }
+        if (tipoAnticipada === "Emergencia") {
+            if (!window.confirm("Esta acción cerrará tu jornada con la hora real y la enviará a revisión. ¿Confirmas la salida por emergencia?")) return;
+            motivo = (window.prompt("Motivo de emergencia (máximo 180 caracteres):") || "").trim();
+            if (!motivo) return;
+            if (motivo.length > 180) { alerta("El motivo admite máximo 180 caracteres.", "warning"); return; }
+        }
+        const codigo = anticipada ? "Salida" : siguienteCodigo();
+        if (!codigo || !estadoValido) return;
+        if (!anticipada && (estado?.controlHO?.pausada || (codigo === "Salida" && objetivoPendiente()))) return;
 
         registrando = true;
         actualizarBoton();
@@ -596,6 +655,8 @@ function actualizarCronometro() {
             const datos = new FormData();
 
             datos.append("TipoMovimiento", codigo);
+            if (anticipada) datos.append("TipoSalidaAnticipada", tipoAnticipada);
+            if (tipoAnticipada === "Emergencia") datos.append("MotivoSalidaAnticipada", motivo);
             datos.append(
                 "Latitud",
                 String(posicion.coords.latitude)
@@ -631,12 +692,17 @@ function actualizarCronometro() {
                     method: "POST",
                     credentials: "same-origin",
                     headers: {
-                        "RequestVerificationToken": token()
+                        "RequestVerificationToken": token(), "X-Requested-With": "XMLHttpRequest"
                     },
                     body: datos
                 }
             );
 
+            if (respuesta.status === 401 || respuesta.status === 403 || respuesta.redirected) {
+                estadoValido = false;
+                actualizarBoton();
+                throw new Error("Sesión expirada o acceso denegado. Inicia sesión nuevamente.");
+            }
             const resultado = await respuesta.json();
 
             if (!respuesta.ok || !resultado.success) {
@@ -662,6 +728,7 @@ function actualizarCronometro() {
             limpiarFoto();
 
             await cargarEstado();
+            canalHO?.postMessage("actualizar");
 
             badge(
                 "rcGpsBadge",
@@ -686,7 +753,7 @@ function actualizarCronometro() {
 
         } catch (error) {
             alerta(
-                error.message ||
+                mensajeGPS(error) ||
                 "No fue posible registrar la checada.",
                 "danger"
             );
@@ -713,9 +780,32 @@ function actualizarCronometro() {
                 "click", capturarFoto
             );
 
-            $("rcBtnRegistrar").addEventListener(
-                "click", registrarMovimiento
-            );
+            $("rcBtnRegistrar").addEventListener("click", () => registrarMovimiento());
+            crearControlesHO();
+            const etiqueta = $("rcCronometro").closest(".rc-timer-card")?.querySelector(":scope > span");
+            if (etiqueta) etiqueta.textContent = "Tiempo efectivo de jornada";
+            for (const tipo of ["pointerdown", "pointermove", "keydown", "touchstart", "scroll"]) {
+                document.addEventListener(tipo, e => {
+                    if (e.isTrusted && document.visibilityState === "visible" && document.hasFocus())
+                        ultimaInteraccion = performance.now();
+                }, { passive: true });
+            }
+            const refrescar = async () => {
+                ultimaInteraccion = ultimoTick = performance.now();
+                if (document.visibilityState !== "visible" || registrando || ocupadoActividad) return;
+                try { await cargarEstado(); }
+                catch (e) { alerta(e.message, "warning"); }
+            };
+            if (typeof BroadcastChannel === "function") {
+                try {
+                    canalHO = new BroadcastChannel("intranet-reloj-ho");
+                    canalHO.onmessage = () => refrescar();
+                    window.addEventListener("pagehide", () => { canalHO?.close(); canalHO = null; });
+                } catch (_) { canalHO = null; }
+            }
+            document.addEventListener("visibilitychange", refrescar);
+            window.addEventListener("focus", refrescar);
+            window.addEventListener("blur", () => { ultimaInteraccion = ultimoTick = performance.now(); });
 
             try {
                 await cargarEstado();
@@ -730,6 +820,7 @@ function actualizarCronometro() {
             window.setInterval(() => {
                 actualizarCronometro();
                 actualizarBoton();
+                revisarInactividad();
             }, 1000);
 
             window.addEventListener(

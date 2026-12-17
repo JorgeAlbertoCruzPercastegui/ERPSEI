@@ -1,0 +1,86 @@
+﻿@page
+@model ERPSEI.Areas.ERP.Pages.RelojChecador.SalidasAnticipadasModel
+@{
+    ViewData["Title"] = "Salidas anticipadas Home Office";
+    ViewData["BodyClass"] = "module-main-theme catalogo-page rc-page";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/RelojChecador.css" asp-append-version="true" />
+}
+<div class="container rc-container">
+    <div class="rc-heading mb-4">
+        <div>
+            <h2><i class="bi bi-clock-history"></i> Salidas anticipadas Home Office</h2>
+            <p>Solicita y consulta autorizaciones de jornada remota. Las horas se muestran en horario de Ciudad de México.</p>
+        </div>
+        <a class="btn btn-outline-primary" asp-area="ERP" asp-page="/RelojChecador/Index">Mi Reloj Checador</a>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.Mensaje))
+    {
+        <div class="alert @(Model.Correcto ? "alert-success" : "alert-warning")" role="status">@Model.Mensaje</div>
+    }
+    @if (Model.PuedeSolicitar)
+    {
+        <div class="card rc-card mb-4">
+            <div class="card-body">
+                <h5>Solicitar salida anticipada</h5>
+                <p class="text-muted small">La autorización no registra una checada. Cuando llegue la hora aprobada, vuelve al reloj y registra la salida con fotografía y ubicación. Si surge una emergencia, registra la salida real directamente en el reloj.</p>
+                <form method="post" asp-page-handler="Solicitar">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label asp-for="HoraPrevista" class="form-label">Fecha y hora prevista</label>
+                            <input asp-for="HoraPrevista" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" required />
+                        </div>
+                        <div class="col-md-8">
+                            <label asp-for="Motivo" class="form-label">Motivo</label>
+                            <textarea asp-for="Motivo" maxlength="180" rows="2" required class="form-control"></textarea>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn rc-submit mt-3">Enviar solicitud</button>
+                </form>
+            </div>
+        </div>
+    }
+    <div class="card rc-card">
+        <div class="card-body">
+            <h5>@(Model.EsAdministrador ? "Solicitudes de colaboradores" : "Mis solicitudes y las de mi personal directo")</h5>
+            <p class="text-muted small">Se muestran hasta 200 registros, dando prioridad a los pendientes. No puedes resolver una solicitud propia.</p>
+            @if (Model.Filas.Count == 0)
+            {
+                <p class="text-muted">Sin solicitudes disponibles.</p>
+            }
+            @foreach (var f in Model.Filas)
+            {
+                <article class="border rounded p-3 mb-3">
+                    <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+                        <strong>@f.Colaborador</strong>
+                        <span class="badge @(f.PuedeResolver ? "bg-warning text-dark" : f.Estado == "Aprobada" || f.Estado == "Ejecutada" ? "bg-success" : "bg-secondary")">@ERPSEI.Areas.ERP.Pages.RelojChecador.SalidasAnticipadasModel.EstadoVisible(f.Estado)</span>
+                    </div>
+                    <div class="small mt-2">
+                        <div>Hora solicitada: @ERPSEI.Areas.ERP.Pages.RelojChecador.SalidasAnticipadasModel.Hora(f.HoraPrevistaUtc)</div>
+                        <div>Minutos efectivos al solicitar: @f.MinutosEfectivosSolicitud</div>
+                        @if (f.SalidaRealUtc.HasValue)
+                        {
+                            <div>Salida real: @ERPSEI.Areas.ERP.Pages.RelojChecador.SalidasAnticipadasModel.Hora(f.SalidaRealUtc.Value) · @f.MinutosEfectivosSalida minutos efectivos</div>
+                        }
+                    </div>
+                    <p class="mt-2 mb-2">@f.Motivo</p>
+                    @if (!string.IsNullOrWhiteSpace(f.ComentarioResolucion))
+                    {
+                        <p class="small text-muted">Resolución: @f.ComentarioResolucion</p>
+                    }
+                    @if (f.PuedeResolver)
+                    {
+                        <form method="post" asp-page-handler="Resolver" class="mt-2">
+                            <input type="hidden" name="solicitudId" value="@f.Id" />
+                            <label class="form-label" for="comentario-@f.Id">Comentario (obligatorio al rechazar)</label>
+                            <textarea id="comentario-@f.Id" name="comentario" class="form-control mb-2" rows="2" maxlength="500"></textarea>
+                            <button class="btn btn-sm btn-success" name="decision" value="aprobar" type="submit">@(f.Estado == "EmergenciaPendiente" ? "Justificar" : "Autorizar")</button>
+                            <button class="btn btn-sm btn-outline-danger" name="decision" value="rechazar" type="submit">@(f.Estado == "EmergenciaPendiente" ? "No justificar" : "Rechazar")</button>
+                        </form>
+                    }
+                </article>
+            }
+        </div>
+    </div>
+</div>
