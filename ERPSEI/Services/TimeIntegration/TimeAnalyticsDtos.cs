@@ -288,6 +288,9 @@
     public sealed class TimeAnalyticsDashboardDto
     {
         public TimeAnalyticsKpisDto Kpis { get; set; } = new();
+        public double MetaHorasPorPersona { get; set; }
+        public bool PadronConfigurado { get; set; }
+        public double HorasSinClasificacion { get; set; }
 
         public List<TimeAnalyticsTipoDto> DistribucionTipo { get; set; } = new();
 

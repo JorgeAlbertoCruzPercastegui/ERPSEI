@@ -1,5 +1,7 @@
 ﻿using ERPSEI.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using System.Globalization;
 
 namespace ERPSEI.Services.TimeIntegration
 {
@@ -11,14 +13,16 @@ namespace ERPSEI.Services.TimeIntegration
 
         private const int TamanoPagina = 50000;
 
-        private const double MetaHorasPersona = 176d;
+        private readonly IConfiguration _configuration;
 
         public TimeAnalyticsService(
             ITimeSqlReportService reportService,
-            ApplicationDbContext db)
+            ApplicationDbContext db,
+            IConfiguration configuration)
         {
             _reportService = reportService;
             _db = db;
+            _configuration = configuration;
         }
 
         // =====================================================
@@ -108,6 +112,9 @@ namespace ERPSEI.Services.TimeIntegration
                     filtro,
                     cancellationToken);
 
+            await AgregarColaboradoresSinHorasAsync(registros, filtro, cancellationToken);
+            double metaHorasPersona = ObtenerMetaHoras(filtro);
+
             // =================================================
             // COLABORADORES
             // =================================================
@@ -131,92 +138,8 @@ namespace ERPSEI.Services.TimeIntegration
                     grupo.Sum(x =>
                         x.Horas ?? 0);
 
-                double horasAdministrativas =
-                    grupo
-                        .Where(x =>
-                            EsTipo(
-                                x.Tipo,
-                                "Administrativa"))
-                        .Sum(x =>
-                            x.Horas ?? 0);
-
-                double horasBackOffice =
-                    grupo
-                        .Where(x =>
-                            EsTipo(
-                                x.Tipo,
-                                "Back Office"))
-                        .Sum(x =>
-                            x.Horas ?? 0);
-
-                double horasOperativasClientes =
-                    grupo
-                        .Where(x =>
-                            EsTipo(
-                                x.Tipo,
-                                "Operativa") ||
-                            EsTipo(
-                                x.Tipo,
-                                "Clientes"))
-                        .Sum(x =>
-                            x.Horas ?? 0);
-
-                // DAX:
-                // Horas Totales = Personas * 176
-                //
-                // Para una persona:
-                // 1 * 176.
-                double horasTotales =
-                    MetaHorasPersona;
-
-                // DAX:
-                // Horas no Registradas =
-                // Horas Totales - SUM(Horas)
-                double horasNoRegistradas =
-                    horasTotales -
-                    horas;
-
-                // DAX:
-                // Extras =
-                // IF(Horas no registradas < 0,
-                //    ABS(Horas no registradas),
-                //    0)
-                double extras =
-                    horasNoRegistradas < 0
-                        ? Math.Abs(
-                            horasNoRegistradas)
-                        : 0;
-
-                // DAX:
-                // Horas Ajustadas =
-                // Horas Totales + Extras
-                double horasAjustadas =
-                    horasTotales +
-                    extras;
-
-                // DAX:
-                // Horas Admin + Back Office
-                double horasAdminBackOffice =
-                    horasAdministrativas +
-                    horasBackOffice;
-
-                double porcentajeAdministrativas =
-                    Dividir(
-                        horasAdminBackOffice,
-                        horasAjustadas);
-
-                double porcentajeOperativasClientes =
-                    Dividir(
-                        horasOperativasClientes,
-                        horasAjustadas);
-
-                // DAX:
-                // Tendencia =
-                // % Administrativas +
-                // % Operativas + Clientes
-                double tendencia =
-                    porcentajeAdministrativas +
-                    porcentajeOperativasClientes;
+                // DAX Tendencia = horas de los cuatro tipos / MAX(meta, horas totales).
+                double tendencia = CalcularTendencia(grupo, metaHorasPersona);
 
                 string area =
                     grupo
@@ -243,8 +166,7 @@ namespace ERPSEI.Services.TimeIntegration
                             tendencia,
 
                         ColorHoras =
-                            ObtenerColorHoras(
-                                horas)
+                            ObtenerColorHoras(horas, metaHorasPersona)
                     });
             }
 
@@ -259,23 +181,9 @@ namespace ERPSEI.Services.TimeIntegration
             int totalColaboradores =
                 colaboradores.Count;
 
-            double horasTotalesGlobal =
-                totalColaboradores *
-                MetaHorasPersona;
-
-            // DAX Horas Faltantes:
-            //
-            // IF(
-            //   HorasArea >= HorasTotales,
-            //   0,
-            //   HorasTotales - HorasArea
-            // )
-            double horasFaltantesGlobal =
-                horasRegistradas >=
-                horasTotalesGlobal
-                    ? 0
-                    : horasTotalesGlobal -
-                      horasRegistradas;
+            // DAX SUMX por nombre: las horas extras de otra persona no compensan faltantes.
+            double horasFaltantesGlobal = colaboradores.Sum(x =>
+                Math.Max(metaHorasPersona - x.Horas, 0d));
 
             // DAX:
             // Cumplimiento Global =
@@ -308,6 +216,7 @@ namespace ERPSEI.Services.TimeIntegration
 
             var distribucionTipo =
                 registros
+                    .Where(x => x.Id > 0)
                     .GroupBy(
                         x =>
                             string.IsNullOrWhiteSpace(
@@ -393,7 +302,7 @@ namespace ERPSEI.Services.TimeIntegration
 
                 double horasTotales =
                     personas *
-                    MetaHorasPersona;
+                    metaHorasPersona;
 
                 double horasFaltantes =
                     horas >= horasTotales
@@ -422,21 +331,14 @@ namespace ERPSEI.Services.TimeIntegration
                         .Sum(x =>
                             x.Horas ?? 0);
 
-                var colaboradoresArea =
-                    colaboradores
-                        .Where(x =>
-                            string.Equals(
-                                x.Area,
-                                nombreArea,
-                                StringComparison.OrdinalIgnoreCase))
-                        .ToList();
-
-                double cumplimientoArea =
-                    colaboradoresArea.Count == 0
-                        ? 0
-                        : colaboradoresArea
-                            .Average(x =>
-                                x.Cumplimiento);
+                // DAX evalúa Tendencia por persona dentro del contexto de cada área.
+                var personasArea = grupoArea
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Nombre))
+                    .GroupBy(x => x.Nombre!.Trim(), StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                double cumplimientoArea = personasArea.Count == 0
+                    ? 0d
+                    : personasArea.Average(x => CalcularTendencia(x, metaHorasPersona));
 
                 areas.Add(
                     new TimeAnalyticsAreaDto
@@ -479,7 +381,7 @@ namespace ERPSEI.Services.TimeIntegration
             colaboradores =
                 colaboradores
                     .OrderByDescending(x =>
-                        x.Horas)
+                        x.Cumplimiento)
                     .ThenBy(x =>
                         x.Nombre)
                     .ToList();
@@ -490,6 +392,9 @@ namespace ERPSEI.Services.TimeIntegration
 
             return new TimeAnalyticsDashboardDto
             {
+                MetaHorasPorPersona = metaHorasPersona,
+                PadronConfigurado = ObtenerPadron(filtro) != null,
+                HorasSinClasificacion = registros.Where(x => x.Id > 0 && !EsTipoValido(x.Tipo)).Sum(x => x.Horas ?? 0),
                 Kpis =
                     new TimeAnalyticsKpisDto
                     {
@@ -538,6 +443,8 @@ namespace ERPSEI.Services.TimeIntegration
                 await ObtenerTodosLosRegistrosAsync(
                     filtro,
                     cancellationToken);
+
+            await AgregarColaboradoresSinHorasAsync(registros, filtro, cancellationToken);
 
             // =====================================================
             // CATÁLOGOS DISPONIBLES ANTES DE FILTROS LOCALES
@@ -695,6 +602,7 @@ namespace ERPSEI.Services.TimeIntegration
 
             var empresaColaborador =
                 filtrados
+                    .Where(x => x.Id > 0)
                     .Where(x =>
                         !string.IsNullOrWhiteSpace(
                             x.Nombre))
@@ -1178,6 +1086,9 @@ namespace ERPSEI.Services.TimeIntegration
                     filtro,
                     cancellationToken);
 
+            await AgregarColaboradoresSinHorasAsync(registros, filtro, cancellationToken);
+            double metaHorasPersona = ObtenerMetaHoras(filtro);
+
             double horasTotales =
                 registros.Sum(x =>
                     x.Horas ?? 0);
@@ -1197,7 +1108,7 @@ namespace ERPSEI.Services.TimeIntegration
             double evaluacion =
                 Dividir(
                     horasOperativasClientes,
-                    horasTotales);
+                    CalcularHorasAjustadas(registros, metaHorasPersona));
 
             string Clasificacion(
                 TimeReporteHorasFila fila)
@@ -1235,6 +1146,7 @@ namespace ERPSEI.Services.TimeIntegration
 
             var distribucion =
                 registros
+                    .Where(x => x.Id > 0)
                     .GroupBy(
                         Clasificacion,
                         StringComparer.OrdinalIgnoreCase)
@@ -1310,7 +1222,7 @@ namespace ERPSEI.Services.TimeIntegration
                     Evaluacion =
                         Dividir(
                             operativa + clientes,
-                            total)
+                            CalcularHorasAjustadas(lista, metaHorasPersona))
                 };
             }
 
@@ -1366,6 +1278,7 @@ namespace ERPSEI.Services.TimeIntegration
 
             var resumen =
                 registros
+                    .Where(x => x.Id > 0)
                     .Where(x =>
                         !string.IsNullOrWhiteSpace(
                             x.Area))
@@ -1464,6 +1377,9 @@ namespace ERPSEI.Services.TimeIntegration
                     filtro,
                     cancellationToken);
 
+            await AgregarColaboradoresSinHorasAsync(registros, filtro, cancellationToken);
+            double metaHorasPersona = ObtenerMetaHoras(filtro);
+
             var grupos =
                 registros
                     .Where(x =>
@@ -1487,12 +1403,12 @@ namespace ERPSEI.Services.TimeIntegration
                 double extras =
                     Math.Max(
                         horasColaborador -
-                        MetaHorasPersona,
+                        metaHorasPersona,
                         0);
 
                 double faltantes =
                     Math.Max(
-                        MetaHorasPersona -
+                        metaHorasPersona -
                         horasColaborador,
                         0);
 
@@ -1500,7 +1416,7 @@ namespace ERPSEI.Services.TimeIntegration
                 string claseCss;
 
                 if (horasColaborador >
-                    MetaHorasPersona)
+                    metaHorasPersona)
                 {
                     clasificacion =
                         "Con horas extras";
@@ -1510,7 +1426,7 @@ namespace ERPSEI.Services.TimeIntegration
                 }
                 else if (Math.Abs(
                     horasColaborador -
-                    MetaHorasPersona) <
+                    metaHorasPersona) <
                     0.0001)
                 {
                     clasificacion =
@@ -1583,7 +1499,7 @@ namespace ERPSEI.Services.TimeIntegration
 
             double horasTotales =
                 personas *
-                MetaHorasPersona;
+                metaHorasPersona;
 
             double horasFaltantes =
                 colaboradores.Sum(x =>
@@ -1614,17 +1530,12 @@ namespace ERPSEI.Services.TimeIntegration
                         x.Personas)
                     .ToList();
 
-            var extrasPorUsuario =
-                colaboradores
-                    .ToDictionary(
-                        x =>
-                            x.Nombre,
-                        x =>
-                            x.HorasExtras,
-                        StringComparer.OrdinalIgnoreCase);
+            var horasPorUsuario = colaboradores.ToDictionary(
+                x => x.Nombre, x => x.Horas, StringComparer.OrdinalIgnoreCase);
 
             var areasTipo =
                 registros
+                    .Where(x => x.Id > 0)
                     .Where(x =>
                         !string.IsNullOrWhiteSpace(
                             x.Nombre) &&
@@ -1652,20 +1563,12 @@ namespace ERPSEI.Services.TimeIntegration
                             g.Sum(x =>
                                 x.Horas ?? 0);
 
-                        double horasUsuario =
-                            registros
-                                .Where(x =>
-                                    string.Equals(
-                                        x.Nombre?.Trim(),
-                                        g.Key.Nombre,
-                                        StringComparison.OrdinalIgnoreCase))
-                                .Sum(x =>
-                                    x.Horas ?? 0);
+                        double horasUsuario = horasPorUsuario[g.Key.Nombre];
 
                         double extrasUsuario =
                             Math.Max(
                                 horasUsuario -
-                                MetaHorasPersona,
+                                metaHorasPersona,
                                 0);
 
                         double proporcion =
@@ -1793,7 +1696,7 @@ namespace ERPSEI.Services.TimeIntegration
             return registros;
         }
 
-        private static TimeReporteHorasFiltro
+        private TimeReporteHorasFiltro
             CrearFiltroReporte(
                 TimeAnalyticsFiltroDto filtro,
                 int pagina)
@@ -1812,6 +1715,7 @@ namespace ERPSEI.Services.TimeIntegration
                 DepartamentoId =
                     filtro.DepartamentoId,
 
+                UsuariosElegiblesIds = ObtenerPadron(filtro),
                 ProyectoId =
                     null,
 
@@ -1821,6 +1725,109 @@ namespace ERPSEI.Services.TimeIntegration
                 TamanoPagina =
                     TamanoPagina
             };
+        }
+
+        // La meta DAX es mensual fija, incluso cuando se filtran días dentro del mes.
+        // Para varios meses completos/parciales se suma la meta de cada mes tocado.
+        // No se inventan feriados ni jornadas de empleados.
+        private double ObtenerMetaHoras(TimeAnalyticsFiltroDto filtro)
+        {
+            double predeterminada = _configuration.GetValue("TimeAnalytics:MetaMensualPredeterminada", 176d);
+            if (!double.IsFinite(predeterminada) || predeterminada <= 0)
+                throw new ArgumentException("La meta mensual predeterminada de TIME no es válida.");
+
+            if (!filtro.FechaInicio.HasValue || !filtro.FechaFin.HasValue)
+                return predeterminada;
+
+            var inicio = filtro.FechaInicio.Value;
+            var fin = filtro.FechaFin.Value;
+            var mes = new DateTime(inicio.Year, inicio.Month, 1);
+            var ultimo = new DateTime(fin.Year, fin.Month, 1);
+            double total = 0;
+            while (true)
+            {
+                string clave = mes.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+                double meta = _configuration.GetValue("TimeAnalytics:MetasMensuales:" + clave, predeterminada);
+                if (!double.IsFinite(meta) || meta <= 0)
+                    throw new ArgumentException($"La meta TIME de {clave} no es válida.");
+                total += meta;
+                if (mes == ultimo) break;
+                mes = mes.AddMonths(1);
+            }
+            return total;
+        }
+
+        // Solo usar un padrón mensual explícito y validado. Sin padrón no
+        // se presume que todos los usuarios TIME están obligados a registrar.
+        private long[]? ObtenerPadron(TimeAnalyticsFiltroDto filtro)
+        {
+            if (!filtro.FechaInicio.HasValue || !filtro.FechaFin.HasValue) return null;
+            var inicio = filtro.FechaInicio.Value;
+            var fin = filtro.FechaFin.Value;
+            if (inicio.Year != fin.Year || inicio.Month != fin.Month) return null;
+            string clave = inicio.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+            var ids = _configuration.GetSection("TimeAnalytics:PadronesMensuales:" + clave).Get<long[]>();
+            if (ids == null || ids.Length == 0) return null;
+            if (ids.Any(x => x <= 0))
+                throw new ArgumentException($"El padrón TIME de {clave} contiene IDs inválidos.");
+            return ids.Distinct().ToArray();
+        }
+
+        private async Task AgregarColaboradoresSinHorasAsync(
+            List<TimeReporteHorasFila> registros, TimeAnalyticsFiltroDto filtro,
+            CancellationToken cancellationToken)
+        {
+            var padron = ObtenerPadron(filtro);
+            if (padron == null) return;
+
+            var usuarios = _db.TimeUsuarios.AsNoTracking().Where(u => padron.Contains(u.Id));
+            if (filtro.UsuarioId.HasValue)
+                usuarios = usuarios.Where(u => u.Id == filtro.UsuarioId.Value);
+            if (filtro.DepartamentoId.HasValue)
+                usuarios = usuarios.Where(u => u.DepartamentoId == filtro.DepartamentoId.Value);
+
+            var candidatos = await (
+                from u in usuarios
+                join d in _db.TimeDepartamentos.AsNoTracking()
+                    on u.DepartamentoId equals (long?)d.Id into gd
+                from d in gd.DefaultIfEmpty()
+                select new { u.Id, u.Nombre, Area = d == null ? null : d.Nombre }
+            ).ToListAsync(cancellationToken);
+
+            var presentes = registros.Where(x => x.UsuarioId.HasValue)
+                .Select(x => x.UsuarioId!.Value).ToHashSet();
+            foreach (var persona in candidatos)
+            {
+                if (presentes.Contains(persona.Id) || string.IsNullOrWhiteSpace(persona.Nombre)) continue;
+                // Fila sintética solo de analítica; nunca se inserta en SQL ni se exporta como hora real.
+                registros.Add(new TimeReporteHorasFila
+                {
+                    UsuarioId = persona.Id,
+                    Nombre = persona.Nombre,
+                    Area = persona.Area,
+                    Horas = 0
+                });
+            }
+        }
+
+        private static bool EsTipoValido(string? tipo) =>
+            EsTipo(tipo, "Administrativa") || EsTipo(tipo, "Back Office") ||
+            EsTipo(tipo, "Operativa") || EsTipo(tipo, "Clientes");
+
+        private static double CalcularHorasAjustadas(IEnumerable<TimeReporteHorasFila> filas, double meta)
+        {
+            var lista = filas.ToList();
+            int personas = lista.Where(x => !string.IsNullOrWhiteSpace(x.Nombre))
+                .Select(x => x.Nombre!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            return Math.Max(personas * meta, lista.Sum(x => x.Horas ?? 0));
+        }
+
+        private static double CalcularTendencia(IEnumerable<TimeReporteHorasFila> filas, double meta)
+        {
+            var lista = filas.ToList();
+            double total = lista.Sum(x => x.Horas ?? 0);
+            double clasificadas = lista.Where(x => EsTipoValido(x.Tipo)).Sum(x => x.Horas ?? 0);
+            return Dividir(clasificadas, Math.Max(meta, total));
         }
 
         // =====================================================
@@ -1851,23 +1858,23 @@ namespace ERPSEI.Services.TimeIntegration
         }
 
         private static string ObtenerColorHoras(
-            double horas)
+            double horas, double metaHorasPersona)
         {
             // DAX Color Horas TIME
 
-            if (horas > MetaHorasPersona)
+            if (horas > metaHorasPersona)
             {
                 return "#DB5375";
             }
 
             if (Math.Abs(
                     horas -
-                    MetaHorasPersona) < 0.0001)
+                    metaHorasPersona) < 0.0001)
             {
                 return "#76F3EF";
             }
 
-            if (horas < MetaHorasPersona)
+            if (horas < metaHorasPersona)
             {
                 return "#7D8CA3";
             }

@@ -2,6 +2,8 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Configuration;
+using ERPSEI.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace ERPSEI.Services.TimeIntegration
 {
@@ -235,7 +237,41 @@ namespace ERPSEI.Services.TimeIntegration
             }
 
             _logger.LogInformation(
+                "TIME: Ciclo incremental finalizado correctamente.");
+
+            // No existe todavía un endpoint confirmado por updated_at.
+            // Conciliación histórica optativa, espaciada y sin borrar datos.
+            if (_configuration.GetValue("TimeAutoSync:ConciliarHistoricoEnabled", false))
+            {
+                int horas = Math.Max(24, _configuration.GetValue("TimeAutoSync:ConciliarHistoricoIntervalHours", 24));
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                await ConciliarSiCorrespondeAsync(db, "conciliacion:actividades",
+                    servicio.ConciliarActividadesAsync, horas, cancellationToken);
+                await ConciliarSiCorrespondeAsync(db, "conciliacion:horas",
+                    servicio.ConciliarHorasAsync, horas, cancellationToken);
+            }
+
+            _logger.LogInformation(
                 "TIME: Ciclo automático finalizado correctamente.");
+        }
+        private async Task ConciliarSiCorrespondeAsync(
+            ApplicationDbContext db, string tabla,
+            Func<CancellationToken, Task<TimeSyncResultadoDto>> ejecutar,
+            int intervaloHoras, CancellationToken cancellationToken)
+        {
+            var estado = await db.TimeEstadosSincronizacion.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.Tabla == tabla, cancellationToken);
+
+            // Las ejecuciones incompletas se reanudan a partir de su cursor.
+            if (estado != null && estado.Estado == "Completado" &&
+                (DateTime?)estado.UltimaEjecucion is DateTime ultima &&
+                ultima > DateTime.UtcNow.AddHours(-intervaloHoras))
+                return;
+
+            _logger.LogInformation("TIME: conciliación automática de {Tabla}.", tabla);
+            var resultado = await ejecutar(cancellationToken);
+            _logger.LogInformation("TIME: conciliación {Tabla}: {Estado}, {Registros} leídos.",
+                tabla, resultado.Estado, resultado.RegistrosLeidos);
         }
     }
 }

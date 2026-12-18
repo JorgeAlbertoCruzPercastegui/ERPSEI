@@ -6,6 +6,8 @@ namespace ERPSEI.Services.TimeIntegration
         public DateTime? FechaInicio { get; set; }
         public DateTime? FechaFin { get; set; }
         public long? UsuarioId { get; set; }
+        // Uso exclusivo de analítica con padrón autorizado.
+        public long[]? UsuariosElegiblesIds { get; set; }
         public long? ProyectoId { get; set; }
         public long? DepartamentoId { get; set; }
         public int Pagina { get; set; } = 1;
@@ -16,6 +18,7 @@ namespace ERPSEI.Services.TimeIntegration
     public sealed class TimeReporteHorasFila
     {
         public long Id { get; set; }
+        public long? UsuarioId { get; set; }
 
         // Columnas del reporte detallado TIME
         public string? Nombre { get; set; }

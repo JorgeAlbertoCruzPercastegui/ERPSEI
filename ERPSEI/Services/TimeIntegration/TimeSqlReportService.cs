@@ -122,12 +122,20 @@ namespace ERPSEI.Services.TimeIntegration
                     x.Actividad != null &&
                     x.Actividad.UsuarioId == id);
             }
-            else
+            else if (filtro.UsuariosElegiblesIds == null)
             {
                 // Todos los usuarios activos
                 consulta = consulta.Where(x =>
                     x.Usuario != null &&
                     x.Usuario.Estatus == 1);
+            }
+
+            // Si se especifica un padrón histórico, no usar el estatus actual
+            // como sustituto de la elegibilidad de ese periodo.
+            if (filtro.UsuariosElegiblesIds != null)
+            {
+                var ids = filtro.UsuariosElegiblesIds;
+                consulta = consulta.Where(x => x.Usuario != null && ids.Contains(x.Usuario.Id));
             }
 
             if (filtro.ProyectoId.HasValue)
@@ -208,6 +216,8 @@ namespace ERPSEI.Services.TimeIntegration
                         {
                             Id =
                                 x.Hora.Id,
+
+                            UsuarioId = x.Usuario != null ? (long?)x.Usuario.Id : null,
 
                             Nombre =
                                 x.Usuario != null
@@ -572,7 +582,7 @@ namespace ERPSEI.Services.TimeIntegration
                             NormalizarNombreParaComparacion(
                                 x.NombreUsuario),
 
-                            NormalizarTextoTipo(
+                            NormalizarEmpresaReporte(
                                 x.NombreEmpresa),
 
                             NormalizarActividadTipo(
@@ -606,7 +616,7 @@ namespace ERPSEI.Services.TimeIntegration
                             NormalizarNombreParaComparacion(
                                 x.NombreUsuario),
 
-                            NormalizarTextoTipo(
+                            NormalizarEmpresaReporte(
                                 x.NombreEmpresa),
 
                             NormalizarActividadTipo(

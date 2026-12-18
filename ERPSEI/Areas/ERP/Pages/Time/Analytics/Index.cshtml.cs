@@ -1,4 +1,7 @@
 ﻿using ERPSEI.Services.TimeIntegration;
+using ERPSEI.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -16,15 +19,20 @@ namespace ERPSEI.Areas.ERP.Pages.Time.Analytics
         private readonly ILogger<IndexModel>
             _logger;
 
+        private readonly ApplicationDbContext _db;
+        private readonly IConfiguration _configuration;
+
         public IndexModel(
             ITimeAnalyticsService analyticsService,
-            ILogger<IndexModel> logger)
+            ILogger<IndexModel> logger, ApplicationDbContext db, IConfiguration configuration)
         {
             _analyticsService =
                 analyticsService;
 
             _logger =
                 logger;
+            _db = db;
+            _configuration = configuration;
         }
 
 
@@ -36,6 +44,33 @@ namespace ERPSEI.Areas.ERP.Pages.Time.Analytics
         {
         }
 
+
+        public async Task<IActionResult> OnGetEstadoSincronizacionAsync()
+        {
+            Response.Headers["Cache-Control"] = "no-store";
+            var tablas = new[] { "departamentos", "usuarios", "grupos", "empresas",
+                "claves", "departamento-actividades", "actividades", "horas" };
+            var estados = await _db.TimeEstadosSincronizacion.AsNoTracking()
+                .Where(x => tablas.Contains(x.Tabla))
+                .Select(x => new { x.Tabla, x.Estado, x.UltimaEjecucion })
+                .ToListAsync(HttpContext.RequestAborted);
+            int intervalo = Math.Max(5, _configuration.GetValue("TimeAutoSync:IntervalMinutes", 60));
+            bool habilitado = _configuration.GetValue("TimeAutoSync:Enabled", false);
+            var horas = estados.FirstOrDefault(x => x.Tabla == "horas");
+            bool vigente = habilitado && estados.Count == tablas.Length &&
+                estados.All(x => x.Estado == "Completado" &&
+                    (DateTime?)x.UltimaEjecucion is DateTime fecha &&
+                    fecha >= DateTime.UtcNow.AddMinutes(-2d * intervalo));
+            DateTime? ultima = horas == null ? null : (DateTime?)horas.UltimaEjecucion;
+            return new JsonResult(new
+            {
+                habilitado,
+                vigente,
+                intervaloMinutos = intervalo,
+                estadoHoras = horas?.Estado,
+                ultimaHoraUtc = ultima.HasValue ? DateTime.SpecifyKind(ultima.Value, DateTimeKind.Utc) : (DateTime?)null
+            });
+        }
 
         // =====================================================
         // CATÁLOGOS

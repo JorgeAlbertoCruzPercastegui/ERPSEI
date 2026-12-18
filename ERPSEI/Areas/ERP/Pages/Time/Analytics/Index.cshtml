@@ -54,6 +54,10 @@
     </div>
 
 
+    <div class="mb-3 small" id="timeSyncResumen" role="status" aria-live="polite">
+        Consultando estado de sincronización de TIME…
+    </div>
+
     <!-- ========================================================= -->
     <!-- PESTAÑAS -->
     <!-- ========================================================= -->
@@ -1405,6 +1409,45 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
 
+    <script>
+        (() => {
+        const resumen = document.getElementById("timeSyncResumen");
+        if (!resumen) return;
+        let consultando = false;
+        async function actualizarEstadoTime() {
+        if (consultando || document.hidden) return;
+        consultando = true;
+        try {
+        const url = new URL(window.location.href);
+        url.search = "";
+        url.hash = "";
+        url.searchParams.set("handler", "EstadoSincronizacion");
+        const response = await fetch(url, { cache: "no-store", credentials: "same-origin" });
+        if (!response.ok) throw new Error("Estado no disponible");
+        const estado = await response.json();
+        const fecha = estado.ultimaHoraUtc
+        ? new Date(estado.ultimaHoraUtc).toLocaleString("es-MX", {
+        timeZone: "America/Mexico_City", dateStyle: "short", timeStyle: "short"
+        })
+        : "sin registro";
+        const mensaje = !estado.habilitado ? "Sincronización automática deshabilitada"
+        : estado.vigente ? "Sincronización reciente"
+        : "Sincronización pendiente, en curso o desactualizada";
+        resumen.textContent = mensaje + " · Último lote de horas: " + fecha +
+        " · Intervalo: " + estado.intervaloMinutos + " min";
+        resumen.classList.toggle("text-warning", !estado.vigente);
+        resumen.classList.toggle("text-success", estado.vigente);
+        } catch {
+        resumen.textContent = "No fue posible consultar el estado de sincronización de TIME.";
+        resumen.classList.remove("text-success");
+        resumen.classList.add("text-warning");
+        } finally { consultando = false; }
+        }
+        actualizarEstadoTime();
+        window.setInterval(actualizarEstadoTime, 60000);
+        document.addEventListener("visibilitychange", actualizarEstadoTime);
+        })();
+    </script>
     <script src="~/js/TimeAnalytics.js"
             asp-append-version="true">
     </script>

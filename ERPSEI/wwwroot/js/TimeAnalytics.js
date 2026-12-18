@@ -5686,7 +5686,10 @@
                                     0.18,
 
                                 fill:
-                                    false
+                                    false,
+
+                                // Mantener completos los puntos en los límites 0% y 100%.
+                                clip: false
                             }
                         ]
                     },
@@ -5707,9 +5710,9 @@
                                 right:
                                     24,
                                 bottom:
-                                    0,
+                                    8,
                                 left:
-                                    4
+                                    32
                             }
                         },
 
@@ -5832,29 +5835,13 @@
                         scales: {
 
                             y: {
-
-                                beginAtZero:
-                                    true,
-
-                                min:
-                                    0,
-
-                                max:
-                                    110,
-
+                                min: 0,
+                                max: 100,
                                 ticks: {
-
-                                    stepSize:
-                                        50,
-
-                                    callback:
-                                        value =>
-                                            `${value}%`
-                                },
-
-                                grid: {
-                                    color:
-                                        "rgba(33, 22, 111, .08)"
+                                    stepSize: 25,
+                                    callback: function (value) {
+                                        return value + '%';
+                                    }
                                 }
                             },
 
@@ -5869,6 +5856,26 @@
 
                                     autoSkip:
                                         false,
+
+                                    // Conservar una sola línea para nombres habituales.
+                                    // Dividir únicamente los nombres largos, sin abreviarlos.
+                                    callback: function (value) {
+                                        const nombre = String(this.getLabelForValue(value) || "");
+                                        if (nombre.length <= 30) return nombre;
+                                        const lineas = [];
+                                        let linea = "";
+                                        for (const palabra of nombre.split(/\s+/)) {
+                                            const propuesta = linea ? linea + " " + palabra : palabra;
+                                            if (linea && propuesta.length > 28) {
+                                                lineas.push(linea);
+                                                linea = palabra;
+                                            } else {
+                                                linea = propuesta;
+                                            }
+                                        }
+                                        if (linea) lineas.push(linea);
+                                        return lineas;
+                                    },
 
                                     maxRotation:
                                         45,
