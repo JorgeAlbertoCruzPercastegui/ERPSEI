@@ -3153,63 +3153,63 @@ namespace ERPSEI.Data.Migrations
                         {
                             Id = 1,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 16, 20, 41, 22, 896, DateTimeKind.Local).AddTicks(429),
+                            FechaCreacion = new DateTime(2026, 12, 21, 11, 56, 22, 102, DateTimeKind.Local).AddTicks(809),
                             Nombre = "Manuales"
                         },
                         new
                         {
                             Id = 2,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 16, 20, 41, 22, 896, DateTimeKind.Local).AddTicks(448),
+                            FechaCreacion = new DateTime(2026, 12, 21, 11, 56, 22, 102, DateTimeKind.Local).AddTicks(828),
                             Nombre = "Procedimientos"
                         },
                         new
                         {
                             Id = 3,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 16, 20, 41, 22, 896, DateTimeKind.Local).AddTicks(449),
+                            FechaCreacion = new DateTime(2026, 12, 21, 11, 56, 22, 102, DateTimeKind.Local).AddTicks(829),
                             Nombre = "Políticas"
                         },
                         new
                         {
                             Id = 4,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 16, 20, 41, 22, 896, DateTimeKind.Local).AddTicks(450),
+                            FechaCreacion = new DateTime(2026, 12, 21, 11, 56, 22, 102, DateTimeKind.Local).AddTicks(830),
                             Nombre = "Reglamentos"
                         },
                         new
                         {
                             Id = 5,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 16, 20, 41, 22, 896, DateTimeKind.Local).AddTicks(451),
+                            FechaCreacion = new DateTime(2026, 12, 21, 11, 56, 22, 102, DateTimeKind.Local).AddTicks(831),
                             Nombre = "Formatos"
                         },
                         new
                         {
                             Id = 6,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 16, 20, 41, 22, 896, DateTimeKind.Local).AddTicks(452),
+                            FechaCreacion = new DateTime(2026, 12, 21, 11, 56, 22, 102, DateTimeKind.Local).AddTicks(831),
                             Nombre = "Diagramas"
                         },
                         new
                         {
                             Id = 7,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 16, 20, 41, 22, 896, DateTimeKind.Local).AddTicks(452),
+                            FechaCreacion = new DateTime(2026, 12, 21, 11, 56, 22, 102, DateTimeKind.Local).AddTicks(832),
                             Nombre = "Referencias Normativas"
                         },
                         new
                         {
                             Id = 9,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 16, 20, 41, 22, 896, DateTimeKind.Local).AddTicks(453),
+                            FechaCreacion = new DateTime(2026, 12, 21, 11, 56, 22, 102, DateTimeKind.Local).AddTicks(833),
                             Nombre = "Manuales de Capacitación"
                         },
                         new
                         {
                             Id = 10,
                             Activo = true,
-                            FechaCreacion = new DateTime(2026, 12, 16, 20, 41, 22, 896, DateTimeKind.Local).AddTicks(454),
+                            FechaCreacion = new DateTime(2026, 12, 21, 11, 56, 22, 102, DateTimeKind.Local).AddTicks(833),
                             Nombre = "Otros"
                         });
                 });
@@ -6920,6 +6920,46 @@ namespace ERPSEI.Data.Migrations
 
                             t.HasCheckConstraint("CK_RC_Geocerca_Radio", "[RadioMetros] BETWEEN 10 AND 1000");
                         });
+                });
+
+            modelBuilder.Entity("ERPSEI.Data.Entities.RelojChecador.RC_PermisoAccesoDigital", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ActualizadoPorUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime?>("ActualizadoUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreadoPorUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreadoUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_RC_PermisosAccesoDigital_UserId");
+
+                    b.ToTable("RC_PermisosAccesoDigital", "dbo");
                 });
 
             modelBuilder.Entity("ERPSEI.Data.Entities.RelojChecador.RC_SolicitudSalidaAnticipada", b =>
@@ -14072,6 +14112,15 @@ namespace ERPSEI.Data.Migrations
                         .WithMany()
                         .HasForeignKey("OficinaId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ERPSEI.Data.Entities.RelojChecador.RC_PermisoAccesoDigital", b =>
+                {
+                    b.HasOne("ERPSEI.Data.Entities.Usuarios.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

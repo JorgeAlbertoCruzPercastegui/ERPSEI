@@ -451,6 +451,21 @@
         </div>
     }
 
+    @if (User.IsInRole("Administrador") || User.IsInRole("Administrador TH"))
+    {
+        <div class="card biotime-analytics-panel mb-3">
+            <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div>
+                    <strong>Accesos permanentes al Reloj Checador Digital</strong>
+                    <div class="small text-muted">Habilita o deshabilita colaboradores sin fecha de expiración.</div>
+                </div>
+                <a asp-area="ERP" asp-page="/BioTime/Analytics/AccesosReloj" class="btn btn-outline-primary">
+                    <i class="bi bi-person-lock me-1"></i> Administrar accesos
+                </a>
+            </div>
+        </div>
+    }
+
     <details id="bioGrupoSincronizacion" class="bio-group mb-3">
         <summary>Historial de sincronización BioTime</summary><div class="bio-group-content">
 

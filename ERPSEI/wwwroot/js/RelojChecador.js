@@ -27,7 +27,7 @@
     let canalHO = null;
 
     function esHOAbierta() {
-        return estadoValido && estado?.colaborador?.homeOfficeAutorizado === true &&
+        return estadoValido && (estado?.colaborador?.relojAutorizado ?? estado?.colaborador?.homeOfficeAutorizado) === true &&
             estado?.jornada?.estado === "Abierta" && estado?.jornada?.modalidad === "Remoto";
     }
 
@@ -216,7 +216,7 @@
 
         boton.disabled =
             registrando || ocupadoActividad || !estadoValido ||
-            estado?.colaborador?.homeOfficeAutorizado !== true ||
+            (estado?.colaborador?.relojAutorizado ?? estado?.colaborador?.homeOfficeAutorizado) !== true ||
             !codigo ||
             estado?.controlHO?.pausada ||
             (codigo === "Salida" && objetivoPendiente()) ||
@@ -370,9 +370,11 @@
             data.colaborador?.nombre || "—";
 
         $("rcOficina").textContent =
-            data.colaborador?.homeOfficeAutorizado === true
-                ? "Home Office autorizado"
-                : "Sin autorización vigente";
+            data.colaborador?.accesoPermanente === true
+                ? "Acceso digital permanente autorizado"
+                : (data.colaborador?.relojAutorizado ?? data.colaborador?.homeOfficeAutorizado) === true
+                    ? "Home Office autorizado"
+                    : "Sin autorización vigente";
 
         $("rcEstadoJornada").textContent =
             data.jornada?.estado === "Cerrada"

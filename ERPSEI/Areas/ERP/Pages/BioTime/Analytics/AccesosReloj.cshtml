@@ -1,0 +1,94 @@
+﻿@page
+@model ERPSEI.Areas.ERP.Pages.BioTime.Analytics.AccesosRelojModel
+@{
+    ViewData["Title"] = "Accesos permanentes al reloj digital";
+    ViewData["BodyClass"] = "module-main-theme catalogo-page biotime-analytics-page";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/BioTimeAnalytics.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/BioTimeSimplificado.css" asp-append-version="true" />
+}
+<div class="container-fluid biotime-analytics py-4">
+    <div class="biotime-analytics-header mb-4">
+        <div>
+            <span class="biotime-analytics-eyebrow">Configuración · BioTime</span>
+            <h2 class="biotime-analytics-title"><i class="bi bi-person-lock me-2"></i>Accesos permanentes al reloj digital</h2>
+            <p class="biotime-analytics-subtitle mb-0">Administración de permisos de captura sin fecha de expiración.</p>
+        </div>
+        <a class="btn btn-outline-primary" asp-area="ERP" asp-page="/BioTime/Analytics/Index">Regresar a analítica</a>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.Mensaje))
+    {
+        <div role="status" class="alert @(Model.Correcto ? "alert-success" : "alert-warning")">@Model.Mensaje</div>
+    }
+    <div class="card biotime-analytics-panel mb-4">
+        <div class="card-body">
+            <form id="rcAccesosBusqueda" method="get" class="row g-2 align-items-end mb-3">
+                <div class="col-md-8">
+                    <label for="buscar" class="form-label">Buscar colaborador</label>
+                    <input class="form-control" id="buscar" name="buscar" value="@Model.Buscar" maxlength="150" placeholder="Nombre, correo o puesto" autocomplete="off" type="search" aria-controls="rcAccesosResultados" />
+                </div>
+                <div class="col-md-auto">
+                    <button class="btn btn-primary" type="submit"><i class="bi bi-search me-1"></i>Buscar</button>
+                    <a id="rcAccesosLimpiar" class="btn btn-outline-secondary" asp-page="/BioTime/Analytics/AccesosReloj">Limpiar</a>
+                </div>
+            </form>
+            <p class="small text-muted">El acceso permanente no crea ni cancela autorizaciones de Home Office y no modifica BioTime físico. Un usuario con permiso HO vigente puede continuar teniendo acceso aunque deshabilites el permiso permanente.</p>
+            <div id="rcAccesosBusquedaEstado" role="status" aria-live="polite" class="small text-muted mb-2"></div>
+            <div id="rcAccesosResultados" aria-busy="false">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead><tr><th>Colaborador</th><th>Puesto</th><th>Estado de cuenta</th><th>Permiso permanente</th><th>Acción</th></tr></thead>
+                        <tbody>
+                            @foreach (var f in Model.Filas)
+                            {
+                                <tr>
+                                    <td><strong>@f.Nombre</strong><div class="small text-muted">@f.Correo</div></td>
+                                    <td>@f.Puesto</td>
+                                    <td><span class="badge @(f.Elegible ? "bg-success" : "bg-secondary")">@(f.Elegible ? "Activa" : "No elegible")</span></td>
+                                    <td><span class="badge @(f.Activo ? "bg-success" : "bg-secondary")">@(f.Activo ? "Habilitado" : "Deshabilitado")</span></td>
+                                    <td>
+                                        <form method="post" asp-page-handler="Cambiar">
+                                            <input type="hidden" name="userId" value="@f.UserId" />
+                                            <input type="hidden" name="buscar" value="@Model.Buscar" />
+                                            <input type="hidden" name="pagina" value="@Model.Pagina" />
+                                            @if (f.Activo)
+                                            {
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" name="decision" value="desactivar">Deshabilitar</button>
+                                            }
+                                            else if (f.Elegible)
+                                            {
+                                                <button type="submit" class="btn btn-sm btn-outline-primary" name="decision" value="activar">Habilitar</button>
+                                            }
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                            @if (Model.Filas.Count == 0)
+                            {
+                                <tr><td colspan="5" class="text-muted text-center">No se encontraron colaboradores.</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div id="rcAccesosConteo" class="text-muted small">@Model.Total colaboradores · Página @Model.Pagina de @Model.TotalPaginas</div>
+                    <nav id="rcAccesosPaginacion" class="d-flex gap-2" aria-label="Páginas">
+                        @if (Model.Pagina > 1)
+                        {
+                            <a class="btn btn-outline-secondary btn-sm" asp-page="/BioTime/Analytics/AccesosReloj" asp-route-buscar="@Model.Buscar" asp-route-pagina="@(Model.Pagina - 1)">Anterior</a>
+                        }
+                        @if (Model.Pagina < Model.TotalPaginas)
+                        {
+                            <a class="btn btn-outline-secondary btn-sm" asp-page="/BioTime/Analytics/AccesosReloj" asp-route-buscar="@Model.Buscar" asp-route-pagina="@(Model.Pagina + 1)">Siguiente</a>
+                        }
+                    </nav>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/AccesosRelojBusqueda.js" asp-append-version="true"></script>
+}

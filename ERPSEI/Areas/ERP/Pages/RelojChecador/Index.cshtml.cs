@@ -246,7 +246,7 @@ public sealed partial class IndexModel : PageModel
             success = false,
             autorizado = false,
             codigo = "RELOJ_NO_AUTORIZADO",
-            message = "No tienes una autorización Home Office vigente para utilizar el Reloj Checador."
+            message = "No tienes acceso al Reloj Checador por permiso permanente o autorización vigente."
         })
         {
             StatusCode = StatusCodes.Status403Forbidden
@@ -343,12 +343,11 @@ public sealed partial class IndexModel : PageModel
         if (string.IsNullOrWhiteSpace(userId))
             return Unauthorized();
 
-        // Protección adicional del endpoint.
-        if (!await _relojAcceso.TieneAccesoAsync(
-            userId, ct))
-        {
+        // Validación centralizada de cuenta y autorización en el servidor.
+        var ahoraUtc = DateTime.UtcNow;
+        var acceso = await _relojAcceso.ObtenerAccesoAsync(userId, ahoraUtc, ct);
+        if (!acceso.Permitido)
             return AccesoDenegado();
-        }
 
         // Obtener exclusivamente el empleado
         // vinculado al usuario autenticado.
@@ -385,45 +384,9 @@ public sealed partial class IndexModel : PageModel
             };
         }
 
-        var ahoraUtc = DateTime.UtcNow;
-
         var fechaLocal = ObtenerFechaMexico(ahoraUtc);
         var diaSiguiente = fechaLocal.AddDays(1);
-
-        // Obtener autorización HO vigente.
-        var autorizacionHO = await _db
-            .RC_AutorizacionesModalidades
-            .AsNoTracking()
-            .Where(x =>
-                x.UserId == userId &&
-                x.Modalidad == "Remoto" &&
-                x.Estado == "Aprobada" &&
-                x.FechaInicio < diaSiguiente &&
-                x.FechaFin >= fechaLocal &&
-                (!x.AusenciaId.HasValue ||
-                 _db.Ausencias.Any(a =>
-                    a.Id == x.AusenciaId.Value &&
-                    a.TipoAusenciaId == 14 &&
-                    a.Categoria == "SolicitudPermiso" &&
-                    a.EstadoJefeDirecto == "Aprobado" &&
-                    a.EstadoTH != "Rechazado" &&
-                    a.FechaInicio.HasValue &&
-                    a.FechaFin.HasValue &&
-                    a.FechaInicio.Value < diaSiguiente &&
-                    a.FechaFin.Value >= fechaLocal &&
-                    _db.Empleados.Any(e =>
-                        e.Id == a.EmpleadoId &&
-                        e.UserId == userId &&
-                        e.Deshabilitado == 0))))
-            .OrderByDescending(x => x.FechaInicio)
-            .Select(x => new
-            {
-                x.Id,
-                x.Modalidad,
-                x.FechaInicio,
-                x.FechaFin
-            })
-            .FirstOrDefaultAsync(ct);
+        var autorizacionHO = acceso.AutorizacionHO;
 
         // Consultar la jornada abierta.
 
@@ -556,12 +519,11 @@ public sealed partial class IndexModel : PageModel
                 oficina = empleado.OficinaNombre
                     ?? "Sin oficina asignada",
 
-                modalidadActual = autorizacionHO != null
-                    ? "Remoto"
-                    : "Presencial",
+                modalidadActual = acceso.Permitido ? "Remoto" : "Presencial",
 
-                homeOfficeAutorizado =
-                    autorizacionHO != null
+                relojAutorizado = acceso.Permitido,
+                accesoPermanente = acceso.PorPermisoPermanente,
+                homeOfficeAutorizado = autorizacionHO != null
             },
 
             autorizacion = autorizacionHO == null
@@ -627,15 +589,11 @@ public sealed partial class IndexModel : PageModel
         if (string.IsNullOrWhiteSpace(userId))
             return Unauthorized();
 
-        // No permitir GPS si el usuario no tiene
-        // autorización vigente para el reloj.
-        if (!await _relojAcceso.TieneAccesoAsync(
-            userId, ct))
-        {
-            return AccesoDenegado();
-        }
-
         var ahoraUtc = DateTime.UtcNow;
+        var acceso = await _relojAcceso.ObtenerAccesoAsync(userId, ahoraUtc, ct);
+
+        if (!acceso.Permitido)
+            return AccesoDenegado();
 
         // Validación de coordenadas.
         if (!double.IsFinite(input.Latitud) ||
@@ -702,43 +660,8 @@ public sealed partial class IndexModel : PageModel
             };
         }
 
-        var fechaLocal = ObtenerFechaMexico(
-            ahoraUtc);
-
-        var diaSiguiente = fechaLocal.AddDays(1);
-
-        // =================================================
-        // HOME OFFICE APROBADO
-        // =================================================
-
-        var permisoHO = await _db
-            .RC_AutorizacionesModalidades
-            .AsNoTracking()
-            .Where(x =>
-                x.UserId == userId &&
-                x.Estado == "Aprobada" &&
-                x.Modalidad == "Remoto" &&
-                x.FechaInicio < diaSiguiente &&
-                x.FechaFin >= fechaLocal &&
-                (!x.AusenciaId.HasValue ||
-                 _db.Ausencias.Any(a =>
-                    a.Id == x.AusenciaId.Value &&
-                    a.TipoAusenciaId == 14 &&
-                    a.Categoria == "SolicitudPermiso" &&
-                    a.EstadoJefeDirecto == "Aprobado" &&
-                    a.EstadoTH != "Rechazado" &&
-                    a.FechaInicio.HasValue &&
-                    a.FechaFin.HasValue &&
-                    a.FechaInicio.Value < diaSiguiente &&
-                    a.FechaFin.Value >= fechaLocal &&
-                    _db.Empleados.Any(e =>
-                        e.Id == a.EmpleadoId &&
-                        e.UserId == userId &&
-                        e.Deshabilitado == 0))))
-            .OrderByDescending(x => x.FechaInicio)
-            .FirstOrDefaultAsync(ct);
-
-        if (permisoHO != null)
+        // La validación posicional se mantiene para ambos orígenes de acceso.
+        if (acceso.Permitido)
         {
             // Límite provisional para las pruebas.
             // No representa validación de domicilio.
@@ -753,7 +676,7 @@ public sealed partial class IndexModel : PageModel
                     autorizado = false,
                     modalidad = "Remoto",
                     codigo = "PRECISION_REMOTA_INSUFICIENTE",
-                    message = "Home Office autorizado, pero la ubicación es demasiado imprecisa.",
+                    message = "Acceso digital autorizado, pero la ubicación es demasiado imprecisa.",
                     precisionMetros = input.PrecisionMetros
                 });
             }
@@ -764,7 +687,7 @@ public sealed partial class IndexModel : PageModel
                 autorizado = true,
                 modalidad = "Remoto",
                 codigo = "HO_AUTORIZADO",
-                message = "Home Office autorizado. Ubicación recibida correctamente.",
+                message = acceso.PorPermisoPermanente ? "Acceso digital permanente autorizado. Ubicación recibida correctamente." : "Home Office autorizado. Ubicación recibida correctamente.",
                 precisionMetros = input.PrecisionMetros,
                 distanciaMetros = (double?)null,
                 radioPermitidoMetros = (int?)null
@@ -776,7 +699,7 @@ public sealed partial class IndexModel : PageModel
             success = false,
             autorizado = false,
             codigo = "HO_NO_AUTORIZADO",
-            message = "No tienes una autorización vigente de Home Office. Para asistencia presencial utiliza el biométrico de tu oficina."
+            message = "No tienes acceso vigente al reloj digital. Para asistencia presencial utiliza el biométrico de tu oficina."
         })
         {
             StatusCode = StatusCodes.Status403Forbidden

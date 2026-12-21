@@ -129,18 +129,8 @@ public sealed class RelojActividadHOService(ApplicationDbContext db)
         if (TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(j.InicioUtc, DateTimeKind.Utc), zona).Date
             != TimeZoneInfo.ConvertTimeFromUtc(ahora, zona).Date)
             return (false, "Solicita regularización a TH de la jornada anterior.");
-        var fechaLocal = TimeZoneInfo.ConvertTimeFromUtc(ahora, zona).Date;
-        var siguienteDia = fechaLocal.AddDays(1);
-        var autorizado = await db.RC_AutorizacionesModalidades.AsNoTracking().AnyAsync(x =>
-            x.UserId == userId && x.Modalidad == "Remoto" && x.Estado == "Aprobada" &&
-            x.FechaInicio < siguienteDia && x.FechaFin >= fechaLocal &&
-            (!x.AusenciaId.HasValue || db.Ausencias.Any(a =>
-                a.Id == x.AusenciaId.Value && a.TipoAusenciaId == 14 &&
-                a.Categoria == "SolicitudPermiso" && a.EstadoJefeDirecto == "Aprobado" &&
-                a.EstadoTH != "Rechazado" && a.FechaInicio.HasValue && a.FechaFin.HasValue &&
-                a.FechaInicio.Value < siguienteDia && a.FechaFin.Value >= fechaLocal &&
-                db.Empleados.Any(e => e.Id == a.EmpleadoId && e.UserId == userId && e.Deshabilitado == 0))), ct);
-        if (!autorizado) return (false, "Sin autorización vigente de Home Office.");
+        var acceso = await new RelojAccesoService(db).ObtenerAccesoAsync(userId, ahora, ct);
+        if (!acceso.Permitido) return (false, "Sin acceso vigente al reloj digital.");
         var marcas = await db.RC_Checadas.AsNoTracking().Where(x => x.JornadaId == j.Id &&
             x.EstadoValidacion == "Validada").ToListAsync(ct);
         var estado = await CalcularAsync(j, ahora, marcas, ct);

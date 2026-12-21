@@ -232,38 +232,14 @@ public sealed class RelojChecadasService
             // HOME OFFICE AUTORIZADO
             // =====================================================
 
-            var permisoHO = await _db
-                .RC_AutorizacionesModalidades
-                .AsNoTracking()
-                .Where(x =>
-                    x.UserId == solicitud.UserId &&
-                    x.Estado == "Aprobada" &&
-                    x.Modalidad == "Remoto" &&
-                    x.FechaInicio < siguienteDia &&
-                    x.FechaFin >= fechaLocal &&
-                (!x.AusenciaId.HasValue ||
-                 _db.Ausencias.Any(a =>
-                    a.Id == x.AusenciaId.Value &&
-                    a.TipoAusenciaId == 14 &&
-                    a.Categoria == "SolicitudPermiso" &&
-                    a.EstadoJefeDirecto == "Aprobado" &&
-                    a.EstadoTH != "Rechazado" &&
-                    a.FechaInicio.HasValue &&
-                    a.FechaFin.HasValue &&
-                    a.FechaInicio.Value < siguienteDia &&
-                    a.FechaFin.Value >= fechaLocal &&
-                    _db.Empleados.Any(e =>
-                        e.Id == a.EmpleadoId &&
-                        e.UserId == solicitud.UserId &&
-                        e.Deshabilitado == 0))))
-                .OrderByDescending(x => x.FechaInicio)
-                .FirstOrDefaultAsync(ct);
+            var acceso = await new RelojAccesoService(_db)
+                .ObtenerAccesoAsync(solicitud.UserId, ahoraUtc, ct);
 
-            if (permisoHO == null)
+            if (!acceso.Permitido)
             {
                 return Error(
                     "HO_NO_AUTORIZADO",
-                    "No tienes una autorización vigente de Home Office. " +
+                    "No tienes acceso al reloj digital por permiso permanente o autorización vigente. " +
                     "Para asistencia presencial utiliza el biométrico de tu oficina.");
             }
 
@@ -280,6 +256,8 @@ public sealed class RelojChecadasService
 
             const string modalidad = "Remoto";
 
+            // Valor técnico existente para compatibilidad con los evaluadores.
+            // El origen real de acceso se diferencia en RC_Auditoria.
             const string resultadoUbicacion = "HO_AUTORIZADO";
 
             // =====================================================
@@ -645,7 +623,8 @@ public sealed class RelojChecadasService
 
                 CodigoDetalle =
                     $"MOVIMIENTO:{solicitud.TipoMovimiento};" +
-                    $"MODALIDAD:{modalidad}",
+                    $"MODALIDAD:{modalidad};" +
+                    $"ACCESO:{(acceso.PorPermisoPermanente ? "PERMISO_PERMANENTE" : "PERMISO_HO")}",
 
                 JornadaId = jornada.Id,
 

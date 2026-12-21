@@ -125,7 +125,7 @@ public sealed class RelojSalidaAnticipadaService(ApplicationDbContext db)
         motivo = motivo?.Trim();
         if (string.IsNullOrWhiteSpace(motivo) || motivo.Length > 180) return (false, "Indica un motivo de 1 a 180 caracteres.");
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        if (!await new RelojAccesoService(db).TieneAccesoAsync(actor, ct)) return (false, "No tienes autorización vigente de Home Office.");
+        if (!await new RelojAccesoService(db).TieneAccesoAsync(actor, ct)) return (false, "No tienes acceso vigente al reloj digital.");
         var ahora = DateTime.UtcNow;
         if (previstaLocal.Date != HoraLocal(ahora).Date) return (false, "La hora solicitada debe pertenecer al día de hoy (hora de México).");
         var prevista = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(previstaLocal, DateTimeKind.Unspecified), Zona);

@@ -125,5 +125,6 @@ public static class RelojChecadorModelConfiguration
 
         // HOME OFFICE - flujo de salidas anticipadas. No altera mapeos anteriores.
         modelBuilder.ApplyConfiguration(new RelojSalidaAnticipadaConfiguration());
+        modelBuilder.ApplyConfiguration(new RelojPermisoAccesoDigitalConfiguration());
     }
 }
