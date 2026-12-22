@@ -18,6 +18,7 @@
     let fotoBlob = null;
     let fotoTomadaEn = 0;
     let registrando = false;
+    let verificandoGps = false;
     let claveSolicitud = null;
     let lecturaMonotona = 0;
     let ultimaInteraccion = performance.now();
@@ -25,9 +26,54 @@
     let ocupadoActividad = false;
     let estadoValido = false;
     let canalHO = null;
+    let siguienteConsultaDia = 0;
+
+    function diaVencido() {
+        if (!estado?.finDiaUtc || !estado?.servidorUtc) return false;
+        return Date.parse(estado.servidorUtc) +
+            Math.max(0, performance.now() - lecturaMonotona) >= Date.parse(estado.finDiaUtc);
+    }
+
+    async function leerJson(respuesta, contexto) {
+        if (respuesta.status === 401 || respuesta.status === 403 || respuesta.redirected) {
+            estadoValido = false;
+            actualizarBoton();
+            throw new Error("Sesión expirada o acceso denegado. Vuelve a iniciar sesión.");
+        }
+        const contenido = await respuesta.text();
+        try {
+            const datos = JSON.parse(contenido);
+            if (datos && typeof datos === "object" && !Array.isArray(datos)) return datos;
+        } catch (_) { /* No exponer errores crudos del analizador. */ }
+        throw new Error(contexto + " no devolvió una respuesta válida (HTTP " +
+            respuesta.status + "). Actualiza el reloj e inténtalo nuevamente.");
+    }
+
+    async function solicitarVentana(proposito, clave = "00000000-0000-0000-0000-000000000000") {
+        const inicio = performance.now();
+        const datos = new FormData();
+        datos.append("proposito", proposito);
+        datos.append("clave", clave);
+        const r = await fetch(`${baseUrl}?handler=VentanaUbicacion`, {
+            method: "POST", credentials: "same-origin", cache: "no-store",
+            headers: { "RequestVerificationToken": token(), "X-Requested-With": "XMLHttpRequest" },
+            body: datos
+        });
+        const resultado = await leerJson(r, "El servidor de ubicación");
+        if (!r.ok || !resultado.success || !resultado.token)
+            throw new Error(resultado.message || "No fue posible iniciar la validación de ubicación.");
+        const vigencia = Number(resultado.vigenciaSegundos ?? 60);
+        const precisionMaxima = Number(resultado.precisionMaximaMetros ?? 1000);
+        if (!Number.isFinite(vigencia) || vigencia <= 10 ||
+            !Number.isFinite(precisionMaxima) || precisionMaxima <= 0)
+            throw new Error("El servidor devolvió una configuración de ubicación inválida.");
+        // Margen para enviar el POST. No usar el reloj de Windows ni GPS timestamp.
+        return { token: resultado.token, precisionMaxima,
+            limiteMonotono: inicio + (vigencia - 10) * 1000 };
+    }
 
     function esHOAbierta() {
-        return estadoValido && (estado?.colaborador?.relojAutorizado ?? estado?.colaborador?.homeOfficeAutorizado) === true &&
+        return estadoValido && !diaVencido() && (estado?.colaborador?.relojAutorizado ?? estado?.colaborador?.homeOfficeAutorizado) === true &&
             estado?.jornada?.estado === "Abierta" && estado?.jornada?.modalidad === "Remoto";
     }
 
@@ -110,7 +156,7 @@
                 estadoValido = false;
                 throw new Error("Sesión expirada o autorización no vigente. Inicia sesión nuevamente; tu jornada no se ha pausado.");
             }
-            const data = await r.json();
+            const data = await leerJson(r, "El registro de actividad");
             if (!r.ok || !data.success) throw new Error(data.message || "No fue posible registrar la actividad.");
             await cargarEstado();
             canalHO?.postMessage("actualizar");
@@ -142,8 +188,8 @@
 
     function mensajeGPS(error) {
         if (error?.code === 1) return "Permiso de ubicación denegado. Permite la ubicación del sitio en el navegador y sistema operativo y vuelve a intentar.";
-        if (error?.code === 2) return "No se pudo obtener la posición. Verifica la ubicación del dispositivo.";
-        if (error?.code === 3) return "La ubicación tardó demasiado. Inténtalo nuevamente.";
+        if (error?.code === 2) return "No se pudo obtener la ubicación después de los intentos. Activa los servicios de ubicación del dispositivo y vuelve a intentar.";
+        if (error?.code === 3) return "No se obtuvo la ubicación a tiempo. Comprueba tu conexión y los servicios de ubicación, y vuelve a intentar.";
         return error?.message || "No se pudo obtener la ubicación.";
     }
 
@@ -176,6 +222,7 @@
 
 
     function siguienteCodigo() {
+        if (diaVencido()) return null;
         // Una jornada cerrada no permite
         // registrar más movimientos.
         if (estado?.jornada?.estado === "Cerrada") {
@@ -214,14 +261,17 @@
 
         const codigo = siguienteCodigo();
 
+        const botonGps = $("rcBtnGps");
+        if (botonGps) botonGps.disabled = registrando || verificandoGps;
+
         boton.disabled =
-            registrando || ocupadoActividad || !estadoValido ||
+            registrando || verificandoGps || ocupadoActividad || !estadoValido ||
             (estado?.colaborador?.relojAutorizado ?? estado?.colaborador?.homeOfficeAutorizado) !== true ||
             !codigo ||
             estado?.controlHO?.pausada ||
             (codigo === "Salida" && objetivoPendiente()) ||
             !fotoBlob ||
-            Date.now() - fotoTomadaEn > 60000;
+            performance.now() - fotoTomadaEn > 60000;
 
         boton.textContent =
             estado?.jornada?.estado === "Cerrada"
@@ -244,7 +294,7 @@
             const salida = estado?.salidaAnticipada;
             const aprobada = salida?.estado === "Aprobada";
             const lista = puedeSalidaAutorizada();
-            const requiereFoto = ocupadoActividad || registrando || !fotoBlob || Date.now() - fotoTomadaEn > 60000;
+            const requiereFoto = ocupadoActividad || registrando || verificandoGps || !fotoBlob || performance.now() - fotoTomadaEn > 60000;
             $("rcBtnAnticipadaHO").hidden = !aprobada;
             $("rcBtnAnticipadaHO").disabled = requiereFoto || !lista;
             $("rcBtnEmergenciaHO").disabled = requiereFoto;
@@ -326,12 +376,13 @@
         crono.textContent = formatoTiempo(efectivos);
         $("rcBarra").style.width = `${Math.min(100, efectivos / objetivo * 100)}%`;
         $("rcMeta").textContent = `Meta: ${formatoTiempo(objetivo)} · Restante: ${formatoTiempo(Math.max(0, objetivo - efectivos))}`;
-        $("rcTiempoDescripcion").textContent = !estadoValido ? "Último estado consultado · vuelve a iniciar sesión"
-            : j.estado === "Cerrada" ? (j.requiereRevision ? "Jornada finalizada · Por revisar" : "Jornada finalizada")
-                : c.pausada ? "Pausa personal · Cronómetro pausado"
-                    : c.comida ? "Comida · Cronómetro pausado"
-                        : c.pendiente ? "Confirma actividad · Tiempo en curso"
-                            : "Jornada activa · Tiempo efectivo";
+        $("rcTiempoDescripcion").textContent = diaVencido() ? "Nuevo día · actualizando jornada"
+            : !estadoValido ? "Último estado consultado · actualiza el reloj"
+                : j.estado === "Cerrada" ? (j.requiereRevision ? "Jornada finalizada · Por revisar" : "Jornada finalizada")
+                    : c.pausada ? "Pausa personal · Cronómetro pausado"
+                        : c.comida ? "Comida · Cronómetro pausado"
+                            : c.pendiente ? "Confirma actividad · Tiempo en curso"
+                                : "Jornada activa · Tiempo efectivo";
         if ($("rcTotalHO")) {
             $("rcTotalHO").textContent = formatoTiempo(Number(c.segundosTotales) + delta);
             $("rcComidaHO").textContent = formatoTiempo(Number(c.segundosComida) + (c.comida ? delta : 0));
@@ -353,7 +404,7 @@
             actualizarBoton();
             throw new Error("Sesión expirada o autorización no vigente. Vuelve a iniciar sesión.");
         }
-        const data = await respuesta.json();
+        const data = await leerJson(respuesta, "La consulta de estado");
 
         if (!respuesta.ok || !data.success) {
             throw new Error(
@@ -361,10 +412,15 @@
             );
         }
 
+        const anteriorJornada = estado?.jornada?.id;
+        const anteriorMovimiento = siguienteCodigo();
+        const cambioDia = estado?.finDiaUtc && estado.finDiaUtc !== data.finDiaUtc;
         estado = data;
         estadoValido = true;
         lecturaMonotona = performance.now();
         movimientos = data.movimientos || [];
+        if (fotoBlob && (cambioDia || anteriorJornada !== estado?.jornada?.id ||
+            anteriorMovimiento !== siguienteCodigo())) limpiarFoto();
 
         $("rcNombre").textContent =
             data.colaborador?.nombre || "—";
@@ -387,25 +443,104 @@
         actualizarCronometro();
     }
 
-    function obtenerUbicacion() {
+    function obtenerUbicacion(altaPrecision, timeout) {
         return new Promise((resolver, rechazar) => {
-            if (!navigator.geolocation) {
-                rechazar(new Error(
-                    "Este navegador no admite ubicación."
-                ));
-                return;
-            }
-
-            navigator.geolocation.getCurrentPosition(
-                resolver,
-                rechazar,
-                {
-                    enableHighAccuracy: true,
-                    timeout: 20000,
-                    maximumAge: 0
-                }
-            );
+            navigator.geolocation.getCurrentPosition(resolver, rechazar, {
+                enableHighAccuracy: altaPrecision,
+                timeout,
+                maximumAge: 0
+            });
         });
+    }
+
+    function mostrarProgresoGps(mensaje) {
+        badge("rcGpsBadge", "Verificando", false);
+        $("rcGpsDetalle").textContent = mensaje;
+        alerta(mensaje, "info");
+    }
+
+    function coordenadasValidas(posicion) {
+        const c = posicion?.coords;
+        return !!c && Number.isFinite(c.latitude) && c.latitude >= -90 && c.latitude <= 90 &&
+            Number.isFinite(c.longitude) && c.longitude >= -180 && c.longitude <= 180 &&
+            Number.isFinite(c.accuracy) && c.accuracy > 0;
+    }
+
+    // Intento estándar rápido, seguido de alta precisión si hiciera falta.
+    // Cada intento solicita su propio token ANTES de pedir una posición sin caché.
+    async function capturarUbicacion(proposito, clave, informar = mostrarProgresoGps) {
+        if (window.isSecureContext === false)
+            throw new Error("Abre la INTRANET mediante HTTPS para permitir la ubicación.");
+        if (!navigator.geolocation)
+            throw new Error("Este navegador no admite la geolocalización.");
+
+        const intentos = [
+            { alta: false, timeout: 8000, mensaje: "Obteniendo tu ubicación actual..." },
+            { alta: true, timeout: 15000, mensaje: "Reintentando con mayor precisión..." }
+        ];
+        let mejorPrecision = Infinity;
+        let maximo = 1000;
+        let ultimoError = null;
+
+        for (const intento of intentos) {
+            informar(intento.mensaje);
+            // No reutilizar una ventana si el permiso o la captura tardaron demasiado.
+            // Un único intento adicional permite renovar tras un diálogo de permisos lento.
+            for (let renovacion = 0; renovacion < 2; renovacion++) {
+                const ventana = await solicitarVentana(proposito, clave);
+                maximo = ventana.precisionMaxima;
+                let posicion;
+                try {
+                    posicion = await obtenerUbicacion(intento.alta, intento.timeout);
+                } catch (error) {
+                    if (error?.code === 1) throw error; // Respetar la decisión del usuario.
+                    if (error?.code !== 2 && error?.code !== 3) throw error;
+                    ultimoError = error;
+                    break;
+                }
+                if (performance.now() >= ventana.limiteMonotono) {
+                    ultimoError = new Error("La solicitud de ubicación caducó. Inténtalo nuevamente.");
+                    if (renovacion === 0) informar("Renovando la validación de ubicación...");
+                    continue;
+                }
+                if (!coordenadasValidas(posicion)) {
+                    ultimoError = new Error("El dispositivo no devolvió coordenadas válidas.");
+                    break;
+                }
+                mejorPrecision = Math.min(mejorPrecision, posicion.coords.accuracy);
+                if (posicion.coords.accuracy <= maximo)
+                    return { posicion, token: ventana.token };
+                break;
+            }
+        }
+
+        if (Number.isFinite(mejorPrecision))
+            throw new Error(`Precisión reportada: ${mejorPrecision.toFixed(1)} m. Máximo permitido: ${maximo} m. Activa la ubicación precisa o conecta el Wi-Fi e inténtalo nuevamente.`);
+        throw ultimoError || new Error("No fue posible obtener tu ubicación.");
+    }
+
+    // Reintentar el POST solo si el servidor confirma explícitamente que la ventana
+    // caducó. Nunca reenviar automáticamente una checada con resultado desconocido.
+    async function enviarConUbicacion(proposito, clave, enviar) {
+        for (let intento = 0; intento < 2; intento++) {
+            const captura = await capturarUbicacion(proposito, clave);
+            const respuesta = await enviar(captura);
+            const resultado = await leerJson(respuesta, proposito === "registrar"
+                ? "El registro de checada" : "La validación GPS");
+            if (resultado.codigo === "UBICACION_CADUCADA" && !resultado.success && intento === 0) {
+                mostrarProgresoGps("Renovando la ubicación para completar la solicitud...");
+                continue;
+            }
+            return { respuesta, resultado, posicion: captura.posicion };
+        }
+        throw new Error("La solicitud de ubicación caducó. Inténtalo nuevamente.");
+    }
+
+    function agregarUbicacion(datos, captura) {
+        datos.append("Latitud", String(captura.posicion.coords.latitude));
+        datos.append("Longitud", String(captura.posicion.coords.longitude));
+        datos.append("PrecisionMetros", String(captura.posicion.coords.accuracy));
+        datos.append("TokenUbicacion", captura.token);
     }
 
     function token() {
@@ -415,82 +550,30 @@
     }
 
     async function verificarGps() {
-        $("rcBtnGps").disabled = true;
-
+        if (verificandoGps || registrando) return;
+        verificandoGps = true;
+        actualizarBoton();
         try {
-            const posicion = await obtenerUbicacion();
-
-            const datos = new FormData();
-
-            datos.append(
-                "Latitud",
-                String(posicion.coords.latitude)
-            );
-
-            datos.append(
-                "Longitud",
-                String(posicion.coords.longitude)
-            );
-
-            datos.append(
-                "PrecisionMetros",
-                String(posicion.coords.accuracy)
-            );
-
-            datos.append(
-                "CapturadaUtc",
-                new Date(posicion.timestamp).toISOString()
-            );
-
-            const respuesta = await fetch(
-                `${baseUrl}?handler=ValidarUbicacion`,
-                {
-                    method: "POST",
-                    credentials: "same-origin",
-                    headers: {
-                        "RequestVerificationToken": token(), "X-Requested-With": "XMLHttpRequest"
-                    },
+            const { respuesta, resultado, posicion } = await enviarConUbicacion("verificar", undefined, captura => {
+                const datos = new FormData();
+                agregarUbicacion(datos, captura);
+                return fetch(`${baseUrl}?handler=ValidarUbicacion`, {
+                    method: "POST", credentials: "same-origin", cache: "no-store",
+                    headers: { "RequestVerificationToken": token(), "X-Requested-With": "XMLHttpRequest" },
                     body: datos
-                }
-            );
-
-            if (respuesta.status === 401 || respuesta.status === 403 || respuesta.redirected) {
-                estadoValido = false;
-                actualizarBoton();
-                throw new Error("Sesión expirada o acceso denegado. Inicia sesión nuevamente.");
-            }
-            const resultado = await respuesta.json();
-
-            const valido =
-                resultado.autorizado === true;
-
-            badge(
-                "rcGpsBadge",
-                valido ? "Validada" : "No validada",
-                valido
-            );
-
-            $("rcGpsDetalle").textContent =
-                `${resultado.message || "Sin resultado."} ` +
-                `Precisión reportada: ` +
-                `${posicion.coords.accuracy.toFixed(1)} m.`;
-
-            alerta(
-                resultado.message || "Validación finalizada.",
-                valido ? "success" : "warning"
-            );
+                });
+            });
+            const valido = respuesta.ok && resultado.success !== false && resultado.autorizado === true;
+            badge("rcGpsBadge", valido ? "Validada" : "No validada", valido);
+            $("rcGpsDetalle").textContent = `${resultado.message || "Sin resultado."} Precisión reportada: ${posicion.coords.accuracy.toFixed(1)} m.`;
+            alerta(resultado.message || "Validación finalizada.", valido ? "success" : "warning");
         } catch (error) {
             badge("rcGpsBadge", "No validada", false);
-
-            $("rcGpsDetalle").textContent =
-                mensajeGPS(error);
-
-            alerta(
-                mensajeGPS(error),
-                "warning"
-            );
+            $("rcGpsDetalle").textContent = mensajeGPS(error);
+            alerta(mensajeGPS(error), "warning");
         } finally {
-            $("rcBtnGps").disabled = false;
+            verificandoGps = false;
+            actualizarBoton();
         }
     }
 
@@ -518,6 +601,7 @@
     }
 
     async function activarCamara() {
+        if (registrando || ocupadoActividad) return;
         $("rcBtnCamara").disabled = true;
 
         try {
@@ -555,6 +639,7 @@
     }
 
     async function capturarFoto() {
+        if (registrando || ocupadoActividad) return;
         if (!stream) return;
 
         const video = $("rcVideo");
@@ -588,7 +673,7 @@
         }
 
         fotoBlob = blob;
-        fotoTomadaEn = Date.now();
+        fotoTomadaEn = performance.now();
         claveSolicitud = crypto.randomUUID();
 
         const imagen = $("rcVistaFoto");
@@ -617,9 +702,9 @@
 
     async function registrarMovimiento(tipoAnticipada = null) {
         const anticipada = tipoAnticipada === "Autorizada" || tipoAnticipada === "Emergencia";
-        if (registrando || ocupadoActividad || !fotoBlob || !estadoValido) return;
+        if (registrando || verificandoGps || ocupadoActividad || !fotoBlob || !estadoValido || diaVencido()) return;
 
-        if (Date.now() - fotoTomadaEn > 60000) {
+        if (performance.now() - fotoTomadaEn > 60000) {
             alerta(
                 "La fotografía expiró. Captura una nueva.",
                 "warning"
@@ -650,62 +735,33 @@
         try {
             alerta("Obteniendo ubicación actual...", "info");
 
-            // No reutilizar la ubicación de una
-            // verificación previa.
-            const posicion = await obtenerUbicacion();
-
-            const datos = new FormData();
-
-            datos.append("TipoMovimiento", codigo);
-            if (anticipada) datos.append("TipoSalidaAnticipada", tipoAnticipada);
-            if (tipoAnticipada === "Emergencia") datos.append("MotivoSalidaAnticipada", motivo);
-            datos.append(
-                "Latitud",
-                String(posicion.coords.latitude)
-            );
-            datos.append(
-                "Longitud",
-                String(posicion.coords.longitude)
-            );
-            datos.append(
-                "PrecisionMetros",
-                String(posicion.coords.accuracy)
-            );
-            datos.append(
-                "CapturadaUtc",
-                new Date(posicion.timestamp).toISOString()
-            );
-            datos.append(
-                "IdempotencyKey",
-                claveSolicitud
-            );
-
-            datos.append(
-                "Fotografia",
-                fotoBlob,
-                "captura.jpg"
-            );
-
-            alerta("Registrando movimiento...", "info");
-
-            const respuesta = await fetch(
-                `${baseUrl}?handler=RegistrarMovimiento`,
-                {
-                    method: "POST",
-                    credentials: "same-origin",
-                    headers: {
-                        "RequestVerificationToken": token(), "X-Requested-With": "XMLHttpRequest"
-                    },
-                    body: datos
+            // Mantener la misma fotografía y clave idempotente entre intentos.
+            const claveRegistro = claveSolicitud;
+            const fotoRegistro = fotoBlob;
+            const momentoFoto = fotoTomadaEn;
+            const { respuesta, resultado, posicion } = await enviarConUbicacion("registrar", claveRegistro, captura => {
+                if (diaVencido()) throw new Error("Inició un nuevo día. Actualiza el reloj y captura otra fotografía.");
+                if (!estadoValido || fotoBlob !== fotoRegistro || claveSolicitud !== claveRegistro)
+                    throw new Error("El estado de tu jornada cambió. Actualiza el reloj y captura otra fotografía.");
+                if (performance.now() - momentoFoto > 60000) {
+                    limpiarFoto();
+                    throw new Error("La fotografía expiró durante la validación. Captura una nueva.");
                 }
-            );
 
-            if (respuesta.status === 401 || respuesta.status === 403 || respuesta.redirected) {
-                estadoValido = false;
-                actualizarBoton();
-                throw new Error("Sesión expirada o acceso denegado. Inicia sesión nuevamente.");
-            }
-            const resultado = await respuesta.json();
+                const datos = new FormData();
+                datos.append("TipoMovimiento", codigo);
+                if (anticipada) datos.append("TipoSalidaAnticipada", tipoAnticipada);
+                if (tipoAnticipada === "Emergencia") datos.append("MotivoSalidaAnticipada", motivo);
+                agregarUbicacion(datos, captura);
+                datos.append("IdempotencyKey", claveRegistro);
+                datos.append("Fotografia", fotoRegistro, "captura.jpg");
+                alerta("Registrando movimiento...", "info");
+                return fetch(`${baseUrl}?handler=RegistrarMovimiento`, {
+                    method: "POST", credentials: "same-origin", cache: "no-store",
+                    headers: { "RequestVerificationToken": token(), "X-Requested-With": "XMLHttpRequest" },
+                    body: datos
+                });
+            });
 
             if (!respuesta.ok || !resultado.success) {
                 throw new Error(
@@ -737,6 +793,7 @@
                 "Ubicación utilizada",
                 true
             );
+            $("rcGpsDetalle").textContent = `Ubicación utilizada. Precisión reportada: ${posicion.coords.accuracy.toFixed(1)} m.`;
 
             if (resultado.requiereRevision) {
                 alerta(
@@ -754,11 +811,15 @@
                 "Captura nuevamente para el siguiente movimiento.";
 
         } catch (error) {
-            alerta(
-                mensajeGPS(error) ||
-                "No fue posible registrar la checada.",
-                "danger"
-            );
+            // Una solicitud puede haberse guardado antes de perder su respuesta.
+            // Consultar las marcas reales antes de permitir otro movimiento.
+            if (estadoValido) {
+                try { await cargarEstado(); }
+                catch (_) { estadoValido = false; }
+            }
+            badge("rcGpsBadge", "No confirmada", false);
+            $("rcGpsDetalle").textContent = mensajeGPS(error);
+            alerta(mensajeGPS(error) + " Consulta tus movimientos antes de reintentar.", "danger");
         } finally {
             registrando = false;
             actualizarBoton();
@@ -792,11 +853,14 @@
                         ultimaInteraccion = performance.now();
                 }, { passive: true });
             }
+            let consultando = false;
             const refrescar = async () => {
                 ultimaInteraccion = ultimoTick = performance.now();
-                if (document.visibilityState !== "visible" || registrando || ocupadoActividad) return;
+                if (document.visibilityState !== "visible" || registrando || ocupadoActividad || consultando) return;
+                consultando = true;
                 try { await cargarEstado(); }
-                catch (e) { alerta(e.message, "warning"); }
+                catch (e) { estadoValido = false; alerta(e.message, "warning"); }
+                finally { consultando = false; }
             };
             if (typeof BroadcastChannel === "function") {
                 try {
@@ -820,6 +884,13 @@
             }
 
             window.setInterval(() => {
+                if (diaVencido() && !registrando && !ocupadoActividad &&
+                    performance.now() >= siguienteConsultaDia) {
+                    siguienteConsultaDia = performance.now() + 15000;
+                    estadoValido = false;
+                    if (fotoBlob) limpiarFoto();
+                    void refrescar();
+                }
                 actualizarCronometro();
                 actualizarBoton();
                 revisarInactividad();

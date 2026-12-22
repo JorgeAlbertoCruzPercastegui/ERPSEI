@@ -309,7 +309,7 @@ public sealed partial class IndexModel : PageModel
         public double Latitud { get; set; }
         public double Longitud { get; set; }
         public double PrecisionMetros { get; set; }
-        public DateTime CapturadaUtc { get; set; }
+        public string TokenUbicacion { get; set; } = string.Empty;
     }
 
     public sealed class RegistrarMovimientoInput
@@ -321,7 +321,7 @@ public sealed partial class IndexModel : PageModel
         public double Longitud { get; set; }
         public double PrecisionMetros { get; set; }
 
-        public DateTime CapturadaUtc { get; set; }
+        public string TokenUbicacion { get; set; } = string.Empty;
 
         public Guid IdempotencyKey { get; set; }
 
@@ -419,7 +419,7 @@ public sealed partial class IndexModel : PageModel
             .Where(x =>
                 x.UserId == userId &&
                 (
-                    x.Estado == "Abierta" ||
+                    (x.Estado == "Abierta" && (x.Modalidad != "Remoto" || x.InicioUtc >= inicioDiaUtc)) ||
                     (
                         x.Estado == "Cerrada" &&
                         x.InicioUtc >= inicioDiaUtc &&
@@ -496,6 +496,7 @@ public sealed partial class IndexModel : PageModel
         {
             success = true,
             servidorUtc = ahoraUtc,
+            finDiaUtc = finDiaUtc,
             salidaAnticipada = salidaHO == null ? null : new
             {
                 estado = salidaHO.Estado,
@@ -579,9 +580,31 @@ public sealed partial class IndexModel : PageModel
     // =====================================================
 
     [ValidateAntiForgeryToken]
+    public async Task<IActionResult> OnPostVentanaUbicacionAsync(
+        [FromForm] string proposito, [FromForm] Guid clave,
+        [FromServices] RelojVentanaUbicacionService ventanas, CancellationToken ct)
+    {
+        var userId = ObtenerUserId();
+        if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
+        if (!await _relojAcceso.TieneAccesoAsync(userId, ct)) return AccesoDenegado();
+        if (!ModelState.IsValid || (proposito != "verificar" && proposito != "registrar") ||
+            (proposito == "verificar" ? clave != Guid.Empty : clave == Guid.Empty))
+            return BadRequest(new { success = false, message = "Solicitud de ubicación inválida." });
+        Response.Headers["Cache-Control"] = "no-store";
+        return new JsonResult(new
+        {
+            success = true,
+            token = ventanas.Emitir(userId, proposito, clave),
+            vigenciaSegundos = RelojVentanaUbicacionService.VigenciaSegundos,
+            precisionMaximaMetros = RelojChecadasService.PrecisionRemotaMaxima
+        });
+    }
+
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult>
         OnPostValidarUbicacionAsync(
             [FromForm] ValidarUbicacionInput input,
+            [FromServices] RelojVentanaUbicacionService ventanas,
             CancellationToken ct)
     {
         var userId = ObtenerUserId();
@@ -614,14 +637,8 @@ public sealed partial class IndexModel : PageModel
             });
         }
 
-        // Verificar que la lectura GPS sea reciente.
-        var capturaUtc = NormalizarUtc(
-            input.CapturadaUtc);
-
-        if (input.CapturadaUtc == default ||
-            capturaUtc > ahoraUtc.AddSeconds(5) ||
-            ahoraUtc - capturaUtc >
-                TimeSpan.FromSeconds(15))
+        if (!ModelState.IsValid || !ventanas.Validar(userId, "verificar", Guid.Empty,
+            input.TokenUbicacion, out _))
         {
             return BadRequest(new
             {
@@ -663,9 +680,8 @@ public sealed partial class IndexModel : PageModel
         // La validación posicional se mantiene para ambos orígenes de acceso.
         if (acceso.Permitido)
         {
-            // Límite provisional para las pruebas.
-            // No representa validación de domicilio.
-            const double precisionRemotaMaxima = 1000;
+            // Mismo límite que el registro de una checada; no es una geocerca.
+            const double precisionRemotaMaxima = RelojChecadasService.PrecisionRemotaMaxima;
 
             if (input.PrecisionMetros >
                 precisionRemotaMaxima)
@@ -676,7 +692,7 @@ public sealed partial class IndexModel : PageModel
                     autorizado = false,
                     modalidad = "Remoto",
                     codigo = "PRECISION_REMOTA_INSUFICIENTE",
-                    message = "Acceso digital autorizado, pero la ubicación es demasiado imprecisa.",
+                    message = $"La precisión reportada supera {precisionRemotaMaxima:0} m. Activa la ubicación precisa en tu dispositivo e inténtalo nuevamente.",
                     precisionMetros = input.PrecisionMetros
                 });
             }
@@ -717,6 +733,7 @@ public sealed partial class IndexModel : PageModel
         OnPostRegistrarMovimientoAsync(
             [FromForm] RegistrarMovimientoInput input,
             [FromServices] RelojChecadasService servicio,
+            [FromServices] RelojVentanaUbicacionService ventanas,
             CancellationToken ct)
     {
         var userId = ObtenerUserId();
@@ -756,13 +773,22 @@ public sealed partial class IndexModel : PageModel
             });
         }
 
+        if (!ventanas.Validar(userId, "registrar", input.IdempotencyKey,
+            input.TokenUbicacion, out var emitidaUtc))
+            return BadRequest(new
+            {
+                success = false,
+                codigo = "UBICACION_CADUCADA",
+                message = "Actualiza tu ubicación e inténtalo nuevamente."
+            });
+
         var solicitud = new RelojRegistroSolicitud(
             UserId: userId,
             TipoMovimiento: input.TipoMovimiento,
             Latitud: input.Latitud,
             Longitud: input.Longitud,
             PrecisionMetros: input.PrecisionMetros,
-            CapturadaUtc: input.CapturadaUtc,
+            CapturadaUtc: emitidaUtc,
             Fotografia: input.Fotografia,
             IdempotencyKey: input.IdempotencyKey,
             IpObservada: HttpContext.Connection.RemoteIpAddress?.ToString(),

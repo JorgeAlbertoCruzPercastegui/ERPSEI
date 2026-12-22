@@ -450,6 +450,9 @@ namespace ERPSEI
                     RelojEvidenciasOptions.SectionName));
 
             builder.Services.AddScoped<RelojChecadasService>();
+            builder.Services.AddScoped<RelojVentanaUbicacionService>();
+            builder.Services.AddScoped<RelojCierreAutomaticoService>();
+            builder.Services.AddHostedService<RelojCierreAutomaticoBackgroundService>();
 
             builder.Services.AddDataProtection();
 

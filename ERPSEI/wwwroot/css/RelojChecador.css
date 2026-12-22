@@ -434,4 +434,64 @@ body.rc-page .layout-content .rc-container {
     }
 }
 
+/* =====================================================
+   INTRANET - RELOJ CHECADOR
+   SUPERPOSICIÓN DEL PANEL DE NOTIFICACIONES
+   ===================================================== */
 
+/* Elevar el encabezado cuando las notificaciones están abiertas. */
+body.rc-page #layoutWrapper > header:has(.quick-notification-menu.show) {
+    position: relative;
+    z-index: 1030 !important;
+    overflow: visible !important;
+}
+
+/* Evitar que el encabezado recorte el panel desplegable. */
+body.rc-page header:has(.quick-notification-menu.show) .header-bg,
+body.rc-page header:has(.quick-notification-menu.show) .header-bg-inner,
+body.rc-page header:has(.quick-notification-menu.show) .navbar-collapse,
+body.rc-page header:has(.quick-notification-menu.show) .header-right-tools,
+body.rc-page header:has(.quick-notification-menu.show) .quick-notifications {
+    overflow: visible !important;
+}
+
+/* Mantener el contenido por debajo mientras el panel está abierto. */
+body.rc-page #layoutWrapper:has(> header .quick-notification-menu.show) > .layout-content {
+    isolation: isolate;
+    z-index: 0 !important;
+}
+
+/* =====================================================
+   INTRANET - RELOJ CHECADOR
+   COLORES INSTITUCIONALES DE NOTIFICACIONES
+   ===================================================== */
+
+/* Títulos de las notificaciones */
+body.rc-page .quick-notification-menu .quick-notification-content strong {
+    color: #21166f !important;
+    font-weight: 700;
+}
+
+/* Descripción de las notificaciones */
+body.rc-page .quick-notification-menu .quick-notification-content span {
+    color: #666666 !important;
+}
+
+/* Fecha y hora de publicación */
+body.rc-page .quick-notification-menu .quick-notification-content small {
+    color: #999999 !important;
+}
+
+/* Iconos de notificaciones */
+body.rc-page .quick-notification-menu .quick-notification-icon {
+    background-color: #f3f0fc;
+    color: #21166f !important;
+}
+
+/* Mantener los colores al pasar el cursor */
+body.rc-page .quick-notification-menu .quick-notification-main,
+body.rc-page .quick-notification-menu .quick-notification-main:hover,
+body.rc-page .quick-notification-menu .quick-notification-main:visited {
+    color: #21166f !important;
+    text-decoration: none;
+}

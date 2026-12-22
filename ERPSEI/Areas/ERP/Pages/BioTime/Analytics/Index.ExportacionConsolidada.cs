@@ -203,6 +203,31 @@ public sealed partial class IndexModel
         var catalogo = await RelojCatalogoIntegral.CargarAsync(
             _db, desde, hasta, ct);
 
+        // El cierre administrativo se identifica por la auditoría, jamás
+        // por una checada artificial. Consultar una sola vez por reporte.
+        var zonaCierre = TimeZoneInfo.FindSystemTimeZoneById("America/Mexico_City");
+        var desdeUtc = TimeZoneInfo.ConvertTimeToUtc(
+            DateTime.SpecifyKind(desde.Date, DateTimeKind.Unspecified), zonaCierre);
+        var hastaUtc = TimeZoneInfo.ConvertTimeToUtc(
+            DateTime.SpecifyKind(hasta.Date.AddDays(1), DateTimeKind.Unspecified), zonaCierre);
+        var cierres = await _db.RC_Jornadas.AsNoTracking()
+            .Where(j => j.Modalidad == "Remoto" &&
+                j.InicioUtc >= desdeUtc && j.InicioUtc < hastaUtc &&
+                _db.RC_Auditoria.Any(a => a.JornadaId == j.Id &&
+                    a.Accion == "HO_CIERRE_AUTOMATICO"))
+            .Select(j => new {
+                j.EmpleadoId,
+                j.InicioUtc,
+                j.Estado,
+                SinSalida = _db.RC_Auditoria.Any(a => a.JornadaId == j.Id &&
+                    a.Accion == "HO_CIERRE_AUTOMATICO" &&
+                    a.CodigoDetalle == RelojCierreAutomaticoService.Motivo)
+            })
+            .ToListAsync(ct);
+        var cierresPorDia = cierres.ToLookup(j => (j.EmpleadoId,
+            TimeZoneInfo.ConvertTimeFromUtc(
+                DateTime.SpecifyKind(j.InicioUtc, DateTimeKind.Utc), zonaCierre).Date));
+
         bool IncluirMarca(ChecadaUnificadaFila m) =>
             m.Fuente == "BIOTIME"
                 ? catalogo.IncluirBioTime(
@@ -653,6 +678,25 @@ public sealed partial class IndexModel
             // =====================================================
 
             var notas = new List<string>();
+
+            if (!excluirDigital && primero.EmpleadoId is int idCierre &&
+                registros.Any(x => x.Fuente == "INTRANET"))
+            {
+                foreach (var cierre in cierresPorDia[(idCierre, dia)])
+                {
+                    if (cierre.Estado == "EnRevision")
+                    {
+                        puntualidad = "Por revisar";
+                        notas.Add(cierre.SinSalida
+                            ? "Cierre automático administrativo por omisión de salida digital. Pendiente de regularización por TH; no se generó una checada de salida."
+                            : "Cierre automático administrativo por inconsistencia de jornada. Pendiente de regularización por TH.");
+                    }
+                    else
+                    {
+                        notas.Add("Antecedente de cierre automático administrativo; consultar auditoría.");
+                    }
+                }
+            }
 
             if (horasCalculadas)
             {

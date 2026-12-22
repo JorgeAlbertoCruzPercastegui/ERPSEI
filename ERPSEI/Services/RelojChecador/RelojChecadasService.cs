@@ -40,7 +40,8 @@ public sealed class RelojChecadasService
     private readonly RelojEvidenciasService _evidencias;
     private readonly ILogger<RelojChecadasService> _logger;
 
-    private const double PrecisionRemotaMaxima = 1000;
+    // Política única para verificar ubicación y registrar movimientos digitales.
+    public const double PrecisionRemotaMaxima = 1000;
 
     private static readonly string[] Secuencia =
     [
@@ -136,7 +137,7 @@ public sealed class RelojChecadasService
 
         if (solicitud.CapturadaUtc == default ||
             capturaUtc > ahoraUtc.AddSeconds(5) ||
-            ahoraUtc - capturaUtc > TimeSpan.FromSeconds(15))
+            ahoraUtc - capturaUtc > TimeSpan.FromSeconds(RelojVentanaUbicacionService.VigenciaSegundos))
         {
             return Error(
                 "UBICACION_CADUCADA",
@@ -247,8 +248,8 @@ public sealed class RelojChecadasService
             {
                 return Error(
                     "PRECISION_REMOTA_INSUFICIENTE",
-                    "La ubicación de Home Office es demasiado imprecisa. " +
-                    "Actualiza tu ubicación e inténtalo nuevamente.");
+                    $"La precisión reportada supera {PrecisionRemotaMaxima:0} m. " +
+                    "Activa la ubicación precisa en tu dispositivo e inténtalo nuevamente.");
             }
 
             // No se requiere una oficina asignada
@@ -263,6 +264,11 @@ public sealed class RelojChecadasService
             // =====================================================
             // CONSULTAR JORNADA ABIERTA
             // =====================================================
+
+            // Liberar jornadas remotas anteriores bajo la misma transacción,
+            // antes de insertar una nueva jornada (índice único de Abierta).
+            await new RelojCierreAutomaticoService(_db)
+                .CerrarEnTransaccionAsync(ahoraUtc, solicitud.UserId, ct);
 
             var abiertas = await _db.RC_Jornadas
                 .Where(x =>
