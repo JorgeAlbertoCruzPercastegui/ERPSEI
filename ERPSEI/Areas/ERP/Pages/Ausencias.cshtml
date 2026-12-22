@@ -115,6 +115,39 @@
             </div>
         </div>
     }
+
+    @if (Model.PuedeVerHistorialTH)
+    {
+        <div class="card shadow-sm mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Historial de solicitudes atendidas por TH</span>
+                <i class="bi bi-chevron-down"></i>
+            </div>
+            <div class="card-body">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <label for="filtroEstadoHistorialTH" class="form-label mb-0">Estado</label>
+                    <select id="filtroEstadoHistorialTH" class="form-select form-select-sm w-auto">
+                        <option value="">Todos los estados</option>
+                        <option value="Aprobado">Aprobadas</option>
+                        <option value="Rechazado">Rechazadas</option>
+                    </select>
+                </div>
+                <div class="table-responsive">
+                    <table id="tableAusenciasHistorialTH"
+                           class="table-sm"
+                           data-unique-id="id"
+                           data-search="true"
+                           data-pagination="true"
+                           data-page-size="10"
+                           data-page-list="[10,25,50,100]"
+                           data-side-pagination="server"
+                           data-url="/ERP/Ausencias?handler=HistorialTH">
+                        <thead><tr></tr></thead>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
 </div>
 
 <!-- Modal Inasistencia -->
@@ -825,21 +858,21 @@
     <script src="~/lib/jquery-ui/jquery-ui.min.js"></script>
     <script src="~/lib/bootstrap-table/bootstrap-table.min.js"></script>
     <script src="~/lib/bootstrap-table/locale/bootstrap-table-es-MX.min.js"></script>
-    <script src="~/../Areas/ERP/Pages/Ausencias.cshtml.js"></script>
+    <script src="~/../Areas/ERP/Pages/Ausencias.cshtml.js" asp-append-version="true"></script>
 
     <script type="text/javascript">
         var cultureName = "@cultureName";
 
         var puedeAprobarJefeDirecto =
-            @(Model.PuedeAprobarJefeDirecto.ToString().ToLower());
+                    @(Model.PuedeAprobarJefeDirecto.ToString().ToLower());
 
         var puedeAprobarTH =
-            @(Model.PuedeAprobarTH.ToString().ToLower());
+                    @(Model.PuedeAprobarTH.ToString().ToLower());
 
         var puedeVerTodasAusencias =
-            @(Model.PuedeVerTodasAusencias.ToString().ToLower());
+                    @(Model.PuedeVerTodasAusencias.ToString().ToLower());
 
         var puedeVerTrazabilidadAusencias =
-            @(Model.PuedeVerTrazabilidadAusencias.ToString().ToLower());
+                    @(Model.PuedeVerTrazabilidadAusencias.ToString().ToLower());
     </script>
 }

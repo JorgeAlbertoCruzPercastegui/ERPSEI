@@ -3,6 +3,7 @@ using ERPSEI.Data.Entities.RH;
 using ERPSEI.Data.Managers.Usuarios;
 using ERPSEI.Email;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -42,6 +43,7 @@ namespace ERPSEI.Areas.ERP.Pages
 
         public bool PuedeAprobarJefeDirecto { get; set; }
         public bool PuedeAprobarTH { get; set; }
+        public bool PuedeVerHistorialTH { get; private set; }
         public bool PuedeVerTodasAusencias { get; set; }
         public bool EsJefeInmediato { get; set; }
         public bool PuedeExportarDetalleAusencias { get; set; }
@@ -130,6 +132,8 @@ namespace ERPSEI.Areas.ERP.Pages
         {
             var user = await _userManager.GetUserAsync(User);
 
+            PuedeVerHistorialTH = false;
+
             if (user == null)
             {
                 EsJefeInmediato = false;
@@ -151,6 +155,7 @@ namespace ERPSEI.Areas.ERP.Pages
 
             bool esAdministrador = roles.Contains("Administrador") || roles.Contains("Master");
             bool esAdministradorTH = roles.Contains("Administrador TH");
+            PuedeVerHistorialTH = esAdministradorTH && !user.IsBanned;
 
             int? empleadoIdActual = await ObtenerEmpleadoIdDelUsuarioActualAsync();
 
@@ -825,6 +830,104 @@ namespace ERPSEI.Areas.ERP.Pages
             return new JsonResult(data);
         }
 
+        // Historial compartido de las decisiones registradas por Talento Humano.
+        // No modifica la bandeja de pendientes ni los manejadores de aprobación.
+        public async Task<JsonResult> OnGetHistorialTHAsync(
+            int limit = 10, int offset = 0, string? search = null,
+            string? estado = null)
+        {
+            await ConfigurarPermisosAsync();
+
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null || !PuedeVerHistorialTH)
+                return new JsonResult(new { tieneError = true, mensaje = "No tienes acceso al historial de TH." })
+                { StatusCode = StatusCodes.Status403Forbidden };
+
+            var ct = HttpContext.RequestAborted;
+            limit = Math.Clamp(limit, 1, 100);
+            offset = Math.Max(0, offset);
+
+            // Todos los Administradores TH pueden consultar las decisiones, sin importar quién las registró.
+            var query = _db.Ausencias.AsNoTracking()
+                .Where(x =>
+                    x.EstadoTH == "Aprobado" ||
+                    x.EstadoTH == "Rechazado");
+
+            if (estado == "Aprobado" || estado == "Rechazado")
+                query = query.Where(x => x.EstadoTH == estado);
+
+            var texto = search?.Trim();
+            if (!string.IsNullOrEmpty(texto))
+            {
+                if (texto.Length > 100) texto = texto.Substring(0, 100);
+                query = query.Where(x =>
+                    (x.Empleado != null && x.Empleado.NombreCompleto.Contains(texto)) ||
+                    x.Categoria.Contains(texto) ||
+                    (x.TipoAusencia != null && x.TipoAusencia.Nombre.Contains(texto)) ||
+                    (x.TipoIncapacidad != null && x.TipoIncapacidad.Nombre.Contains(texto)) ||
+                    x.EstadoTH.Contains(texto));
+            }
+
+            var total = await query.CountAsync(ct);
+
+            var lista = await query
+                .OrderByDescending(x => x.FechaRevisionTH)
+                .ThenByDescending(x => x.Id)
+                .Skip(offset)
+                .Take(limit)
+                .Select(x => new
+                {
+                    x.Id,
+                    empleado = x.Empleado != null ? x.Empleado.NombreCompleto : "",
+                    x.Categoria,
+                    tipo = x.Categoria == "Inasistencia" ? "Inasistencia" :
+                        x.Categoria == "Incapacidad" ? "Incapacidad - " +
+                            (x.TipoIncapacidad != null ? x.TipoIncapacidad.Nombre : "") :
+                        (x.TipoAusencia != null ? x.TipoAusencia.Nombre : x.Categoria),
+                    x.TipoCaptura,
+                    x.FechaCreacion,
+                    x.FechaInicio,
+                    x.FechaFin,
+                    x.HoraInicio,
+                    x.HoraTermino,
+                    x.Dias,
+                    x.Horas,
+                    x.EstadoTH,
+                    x.FechaRevisionTH,
+                    responsableNombre = x.UsuarioTH != null && x.UsuarioTH.Empleado != null
+                        ? x.UsuarioTH.Empleado.NombreCompleto : null,
+                    responsableCorreo = x.UsuarioTH != null ? x.UsuarioTH.Email : null,
+                    responsableUsuario = x.UsuarioTH != null ? x.UsuarioTH.UserName : null
+                })
+                .ToListAsync(ct);
+
+            var rows = lista.Select(x => new
+            {
+                id = x.Id,
+                x.empleado,
+                categoria = x.Categoria,
+                x.tipo,
+                fechaCreacion = x.FechaCreacion.ToString("dd-MM-yyyy HH:mm"),
+                periodo = x.TipoCaptura == "Horas"
+                    ? $"{x.FechaInicio:dd-MM-yyyy} {x.HoraInicio?.ToString(@"hh\:mm")} - {x.HoraTermino?.ToString(@"hh\:mm")}"
+                    : $"{x.FechaInicio:dd-MM-yyyy} al {x.FechaFin:dd-MM-yyyy}",
+                duracion = x.TipoCaptura == "Horas"
+                    ? (x.Horas.HasValue ? x.Horas.Value.ToString("0.##") + " hrs." : "-")
+                    : (x.Dias.HasValue ? x.Dias.Value.ToString("0.##") : "-"),
+                estado = x.EstadoTH == "Aprobado" ? "Aprobado" : "Rechazado por TH",
+                fechaRevisionTH = x.FechaRevisionTH?.ToString("dd-MM-yyyy HH:mm") ?? "-",
+                responsable = !string.IsNullOrWhiteSpace(x.responsableNombre)
+                    ? x.responsableNombre
+                    : !string.IsNullOrWhiteSpace(x.responsableCorreo)
+                        ? x.responsableCorreo
+                        : !string.IsNullOrWhiteSpace(x.responsableUsuario)
+                            ? x.responsableUsuario
+                            : "Sin responsable registrado"
+            }).ToList();
+
+            return new JsonResult(new { total, rows });
+        }
+
         private async Task<int?> ObtenerEmpleadoIdDelUsuarioActualAsync()
         {
             var user = await _userManager.GetUserAsync(User);
@@ -839,7 +942,7 @@ namespace ERPSEI.Areas.ERP.Pages
             return empleado?.Id;
         }
 
-        public async Task<JsonResult> OnGetDetalleAsync(int id)
+        public async Task<JsonResult> OnGetDetalleAsync(int id, bool historialTH = false)
         {
             await ConfigurarPermisosAsync();
 
@@ -857,13 +960,23 @@ namespace ERPSEI.Areas.ERP.Pages
                 .Include(x => x.Documentos)
                 .AsQueryable();
 
-            if (!PuedeVerTodasAusencias && user.EmpleadoId != null)
+            if (historialTH)
+            {
+                if (!PuedeVerHistorialTH)
+                    return new JsonResult(new { tieneError = true, mensaje = "No tienes acceso al historial de TH." })
+                    { StatusCode = StatusCodes.Status403Forbidden };
+
+                query = query.Where(x =>
+                    x.EstadoTH == "Aprobado" || x.EstadoTH == "Rechazado");
+            }
+            else if (!PuedeVerTodasAusencias && user.EmpleadoId != null)
                 query = query.Where(x => x.EmpleadoId == user.EmpleadoId);
 
             var item = await query.FirstOrDefaultAsync(x => x.Id == id);
 
             if (item == null)
-                return new JsonResult(new { tieneError = true, mensaje = "Registro no encontrado." });
+                return new JsonResult(new { tieneError = true, mensaje = "Registro no encontrado." })
+                { StatusCode = historialTH ? StatusCodes.Status404NotFound : StatusCodes.Status200OK };
 
             return new JsonResult(new
             {
@@ -920,13 +1033,13 @@ namespace ERPSEI.Areas.ERP.Pages
                     : null,
 
                 puedeAprobarJefe =
-                    PuedeAprobarJefeDirecto &&
+                    !historialTH && PuedeAprobarJefeDirecto &&
                     item.EstadoJefeDirecto == "Pendiente" &&
                     empleadoIdActual.HasValue &&
                     item.JefeDirectoEmpleadoId == empleadoIdActual.Value,
 
                 puedeAprobarTH =
-                    PuedeAprobarTH &&
+                    !historialTH && PuedeAprobarTH &&
                     item.EstadoJefeDirecto == "Aprobado" &&
                     item.EstadoTH == "Pendiente"
             });

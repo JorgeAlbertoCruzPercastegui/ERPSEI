@@ -1,18 +1,24 @@
 ﻿var tableDias;
 var tableHoras;
 var tableAutorizar;
+var tableHistorialTH;
 var tiposAusenciaCache = [];
 
-document.addEventListener("DOMContentLoaded", function () {
+document.addEventListener("DOMContentLoaded", function() {
     tableDias = $("#tableAusenciasDias");
     tableHoras = $("#tableAusenciasHoras");
     tableAutorizar = $("#tableAusenciasAutorizar");
+    tableHistorialTH = $("#tableAusenciasHistorialTH");
 
     initTableDias();
     initTableHoras();
 
     if (tableAutorizar.length) {
         initTableAutorizar();
+    }
+
+    if (tableHistorialTH.length) {
+        initTableHistorialTH();
     }
 
     cargarTiposAusencia();
@@ -50,7 +56,7 @@ function configurarEventos() {
     // =====================================================
 
     $("#inpInasistenciaFechaInicio, #inpInasistenciaFechaFin")
-        .on("change", function () {
+        .on("change", function() {
 
             calcularDias(
                 "#inpInasistenciaFechaInicio",
@@ -61,7 +67,7 @@ function configurarEventos() {
         });
 
     $("#inpInasistenciaFechaInicio")
-        .on("change", function () {
+        .on("change", function() {
 
             configurarLimiteFechaFin(
                 "#inpInasistenciaFechaInicio",
@@ -82,7 +88,7 @@ function configurarEventos() {
     // =====================================================
 
     $("#inpIncapacidadFechaInicio, #inpIncapacidadFechaFin")
-        .on("change", function () {
+        .on("change", function() {
 
             calcularDias(
                 "#inpIncapacidadFechaInicio",
@@ -93,7 +99,7 @@ function configurarEventos() {
         });
 
     $("#inpIncapacidadFechaInicio")
-        .on("change", function () {
+        .on("change", function() {
 
             configurarLimiteFechaFin(
                 "#inpIncapacidadFechaInicio",
@@ -114,13 +120,13 @@ function configurarEventos() {
     // =====================================================
 
     $("#inpPermisoFechaInicio, #inpPermisoFechaFin, #inpPermisoHoraInicio, #inpPermisoHoraTermino")
-        .on("change input", function () {
+        .on("change input", function() {
 
             actualizarResumenPermiso();
         });
 
     $("#inpPermisoFechaInicio")
-        .on("change", function () {
+        .on("change", function() {
 
             configurarLimiteFechaFin(
                 "#inpPermisoFechaInicio",
@@ -136,13 +142,13 @@ function configurarEventos() {
     // =====================================================
 
     $("#inpSolicitudPermisoFechaInicio, #inpSolicitudPermisoFechaFin, #inpSolicitudPermisoHoraInicio, #inpSolicitudPermisoHoraTermino")
-        .on("change input", function () {
+        .on("change input", function() {
 
             actualizarResumenSolicitudPermiso();
         });
 
     $("#inpSolicitudPermisoFechaInicio")
-        .on("change", function () {
+        .on("change", function() {
 
             configurarLimiteFechaFin(
                 "#inpSolicitudPermisoFechaInicio",
@@ -158,7 +164,7 @@ function configurarEventos() {
     // =====================================================
 
     $("#selTipoAusenciaPermiso")
-        .on("change", function () {
+        .on("change", function() {
 
             alternarCamposPermiso(
                 $(this).val(),
@@ -174,7 +180,7 @@ function configurarEventos() {
     // =====================================================
 
     $("#selTipoAusenciaSolicitud")
-        .on("change", function () {
+        .on("change", function() {
 
             alternarCamposPermiso(
                 $(this).val(),
@@ -190,7 +196,7 @@ function configurarEventos() {
     // =====================================================
 
     $("#editTipoAusenciaId")
-        .on("change", function () {
+        .on("change", function() {
 
             alternarCamposEdicion(
                 $(this).val()
@@ -199,7 +205,7 @@ function configurarEventos() {
 
 
     $("#editFechaInicio, #editFechaFin")
-        .on("change", function () {
+        .on("change", function() {
 
             configurarLimiteFechaFin(
                 "#editFechaInicio",
@@ -546,7 +552,7 @@ function initTableAutorizar() {
                 title: "Registrada",
                 align: "center",
 
-                formatter: function (value) {
+                formatter: function(value) {
                     return value || "-";
                 }
             }
@@ -560,7 +566,7 @@ function initTableAutorizar() {
             title: "Periodo",
             align: "center",
 
-            formatter: function (
+            formatter: function(
                 value,
                 row
             ) {
@@ -592,7 +598,7 @@ function initTableAutorizar() {
             title: "Duración",
             align: "center",
 
-            formatter: function (
+            formatter: function(
                 value,
                 row
             ) {
@@ -657,6 +663,56 @@ function initTableAutorizar() {
                     columnas
             }
         );
+}
+
+
+// Historial de decisiones de TH: consulta, sin acciones de modificación.
+function initTableHistorialTH() {
+    tableHistorialTH.bootstrapTable("destroy").bootstrapTable({
+        pagination: true,
+        sidePagination: "server",
+        queryParamsType: "limit",
+        search: true,
+        pageSize: 10,
+        pageList: [10, 25, 50, 100],
+        locale: cultureName,
+        queryParams: function(params) {
+            params.estado = $("#filtroEstadoHistorialTH").val() || "";
+            return params;
+        },
+        columns: [
+            { field: "empleado", title: "Empleado", align: "left", escape: true },
+            { field: "categoria", title: "Categoría", align: "center", escape: true },
+            { field: "tipo", title: "Tipo", align: "left", escape: true },
+            { field: "fechaCreacion", title: "Registrada", align: "center", escape: true },
+            { field: "periodo", title: "Periodo", align: "center", escape: true },
+            { field: "duracion", title: "Duración", align: "center", escape: true },
+            {
+                field: "estado", title: "Estado TH", align: "center",
+                formatter: function(value) {
+                    return estadoFormatter(value === "Aprobado" ? "Aprobado" :
+                        value === "Rechazado por TH" ? "Rechazado por TH" : "");
+                }
+            },
+            { field: "fechaRevisionTH", title: "Atendida", align: "center", escape: true },
+            { field: "responsable", title: "Atendida por", align: "left", escape: true },
+            {
+                field: "acciones", title: "Acciones", align: "center",
+                formatter: function() {
+                    return '<button type="button" class="btn btn-link btn-sm accion-ver-historial-th" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-search text-primary"></i></button>';
+                },
+                events: {
+                    "click .accion-ver-historial-th": function(e, value, row) {
+                        verDetalle(row.id, true);
+                    }
+                }
+            }
+        ]
+    });
+
+    $("#filtroEstadoHistorialTH").on("change", function() {
+        tableHistorialTH.bootstrapTable("refresh", { pageNumber: 1 });
+    });
 }
 
 
@@ -754,7 +810,7 @@ function accionesFormatter(value, row) {
 
 window.accionesEvents = {
 
-    'click .accion-ver': function (
+    'click .accion-ver': function(
         e,
         value,
         row
@@ -765,7 +821,7 @@ window.accionesEvents = {
     },
 
 
-    'click .accion-editar': function (
+    'click .accion-editar': function(
         e,
         value,
         row
@@ -776,7 +832,7 @@ window.accionesEvents = {
     },
 
 
-    'click .accion-eliminar': function (
+    'click .accion-eliminar': function(
         e,
         value,
         row
@@ -787,7 +843,7 @@ window.accionesEvents = {
     },
 
 
-    'click .accion-aprobar-jefe': function (
+    'click .accion-aprobar-jefe': function(
         e,
         value,
         row
@@ -798,7 +854,7 @@ window.accionesEvents = {
     },
 
 
-    'click .accion-rechazar-jefe': function (
+    'click .accion-rechazar-jefe': function(
         e,
         value,
         row
@@ -809,7 +865,7 @@ window.accionesEvents = {
     },
 
 
-    'click .accion-aprobar-th': function (
+    'click .accion-aprobar-th': function(
         e,
         value,
         row
@@ -820,7 +876,7 @@ window.accionesEvents = {
     },
 
 
-    'click .accion-rechazar-th': function (
+    'click .accion-rechazar-th': function(
         e,
         value,
         row
@@ -908,6 +964,10 @@ function refrescarTablas() {
             .bootstrapTable(
                 'refresh'
             );
+    }
+
+    if (tableHistorialTH && tableHistorialTH.length) {
+        tableHistorialTH.bootstrapTable("refresh");
     }
 }
 
@@ -1542,7 +1602,7 @@ function cargarTiposAusencia() {
     $.get(
         "/ERP/Ausencias?handler=TiposAusencia",
 
-        function (resp) {
+        function(resp) {
 
             tiposAusenciaCache =
                 resp || [];
@@ -1824,7 +1884,7 @@ function guardarIncapacidad() {
 
 
         success:
-            function (resp) {
+            function(resp) {
 
                 if (
                     !resp.tieneError
@@ -1875,7 +1935,7 @@ function guardarIncapacidad() {
 
 
         error:
-            function (xhr) {
+            function(xhr) {
 
                 mostrarResultado(
                     true,
@@ -2115,7 +2175,7 @@ function guardarInasistencia() {
 
 
         success:
-            function (resp) {
+            function(resp) {
 
                 if (
                     !resp.tieneError
@@ -2170,7 +2230,7 @@ function guardarInasistencia() {
 
 
         error:
-            function (xhr) {
+            function(xhr) {
 
                 mostrarResultado(
                     true,
@@ -2323,7 +2383,7 @@ function guardarPermiso() {
 
 
         success:
-            function (resp) {
+            function(resp) {
 
                 if (
                     !resp.tieneError
@@ -2384,7 +2444,7 @@ function guardarPermiso() {
 
 
         error:
-            function (xhr) {
+            function(xhr) {
 
                 mostrarResultado(
                     true,
@@ -2534,7 +2594,7 @@ function solicitarPermiso() {
 
 
         success:
-            function (resp) {
+            function(resp) {
 
                 if (
                     !resp.tieneError
@@ -2591,7 +2651,7 @@ function solicitarPermiso() {
 
 
         error:
-            function (xhr) {
+            function(xhr) {
 
                 mostrarResultado(
                     true,
@@ -2606,12 +2666,12 @@ function solicitarPermiso() {
 // VER DETALLE
 // =========================================================
 
-function verDetalle(id) {
+function verDetalle(id, historialTH = false) {
 
     $.get(
-        `/ERP/Ausencias?handler=Detalle&id=${id}`,
+        `/ERP/Ausencias?handler=Detalle&id=${encodeURIComponent(id)}${historialTH ? "&historialTH=true" : ""}`,
 
-        function (resp) {
+        function(resp) {
 
             if (
                 resp.tieneError
@@ -2850,7 +2910,7 @@ function verDetalle(id) {
 
 
             if (
-                resp.puedeAprobarJefe
+                !historialTH && resp.puedeAprobarJefe
             ) {
 
                 contenedor.append(
@@ -2872,7 +2932,7 @@ function verDetalle(id) {
 
 
             if (
-                resp.puedeAprobarTH
+                !historialTH && resp.puedeAprobarTH
             ) {
 
                 contenedor.append(
@@ -2900,7 +2960,13 @@ function verDetalle(id) {
             )
                 .show();
         }
-    );
+    ).fail(function(xhr) {
+        if (historialTH) {
+            mostrarResultado(true, xhr.responseJSON?.mensaje || "No fue posible consultar este registro del historial de TH.");
+        } else {
+            mostrarResultado(true, "No fue posible consultar el detalle de la solicitud.");
+        }
+    });
 }
 
 
@@ -2913,7 +2979,7 @@ function abrirEdicion(id) {
     $.get(
         `/ERP/Ausencias?handler=Detalle&id=${id}`,
 
-        function (resp) {
+        function(resp) {
 
             if (
                 resp.tieneError
@@ -3121,7 +3187,7 @@ function guardarEdicionAusencia() {
 
 
         success:
-            function (resp) {
+            function(resp) {
 
                 if (
                     !resp.tieneError
@@ -3180,7 +3246,7 @@ function eliminarAusencia(id) {
 
 
         success:
-            function (resp) {
+            function(resp) {
 
                 if (
                     !resp.tieneError
@@ -3198,7 +3264,7 @@ function eliminarAusencia(id) {
 
 
         error:
-            function (xhr) {
+            function(xhr) {
 
                 mostrarResultado(
                     true,
@@ -3231,7 +3297,7 @@ function aprobarJefeDirecto(id) {
 
 
         success:
-            function (resp) {
+            function(resp) {
 
                 if (
                     !resp.tieneError
@@ -3258,7 +3324,7 @@ function aprobarJefeDirecto(id) {
 
 
         error:
-            function (xhr) {
+            function(xhr) {
 
                 mostrarResultado(
                     true,
@@ -3291,7 +3357,7 @@ function rechazarJefeDirecto(id) {
 
 
         success:
-            function (resp) {
+            function(resp) {
 
                 if (
                     !resp.tieneError
@@ -3318,7 +3384,7 @@ function rechazarJefeDirecto(id) {
 
 
         error:
-            function (xhr) {
+            function(xhr) {
 
                 mostrarResultado(
                     true,
@@ -3351,7 +3417,7 @@ function aprobarTH(id) {
 
 
         success:
-            function (resp) {
+            function(resp) {
 
                 if (
                     !resp.tieneError
@@ -3378,7 +3444,7 @@ function aprobarTH(id) {
 
 
         error:
-            function (xhr) {
+            function(xhr) {
 
                 mostrarResultado(
                     true,
@@ -3418,7 +3484,7 @@ function rechazarTH(id) {
 
 
         success:
-            function (resp) {
+            function(resp) {
 
                 if (
                     !resp.tieneError
@@ -3445,7 +3511,7 @@ function rechazarTH(id) {
 
 
         error:
-            function (xhr) {
+            function(xhr) {
 
                 mostrarResultado(
                     true,
@@ -3543,7 +3609,7 @@ function configurarContadoresComentarios() {
             "input",
             ".comentario-ausencia",
 
-            function () {
+            function() {
 
                 const $textarea =
                     $(this);
@@ -3702,7 +3768,7 @@ function validarComentario(
 document.addEventListener(
     "erpsei:draft-restored",
 
-    function (event) {
+    function(event) {
 
         const form =
             event.detail?.form;
@@ -3797,7 +3863,7 @@ document.addEventListener(
         ) {
 
             setTimeout(
-                function () {
+                function() {
 
                     configurarLimiteFechaFin(
                         "#inpPermisoFechaInicio",
@@ -3843,7 +3909,7 @@ document.addEventListener(
         ) {
 
             setTimeout(
-                function () {
+                function() {
 
                     configurarLimiteFechaFin(
                         "#inpSolicitudPermisoFechaInicio",
@@ -4013,4 +4079,4 @@ function validarRangoFechas(
         diasHabiles <=
         MAXIMO_DIAS_HABILES_AUSENCIA
     );
-}
+} 
