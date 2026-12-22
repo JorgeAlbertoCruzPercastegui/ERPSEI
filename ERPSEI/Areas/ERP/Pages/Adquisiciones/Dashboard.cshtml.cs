@@ -439,12 +439,10 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             var consulta = _context.AdqSolicitudes.AsNoTracking().Where(x => !x.Eliminado);
             if (!_alcance.TieneAlcanceGlobal)
             {
-                var areas = _alcance.AreasAutorizadas.ToArray();
                 var usuarioId = _alcance.UsuarioId;
                 bool agente = _alcance.EsUsuarioAdquisiciones;
-                consulta = consulta.Where(x => areas.Contains(x.AreaId) ||
-                    (agente && x.UsuarioAsignadoId == usuarioId && _context.AdqAsignaciones.Any(a =>
-                        a.SolicitudId == x.Id && a.UsuarioAsignadoId == usuarioId && a.Activa)));
+                consulta = consulta.Where(x => x.UsuarioSolicitanteId == usuarioId ||
+                    (agente && x.FechaEnvio != null && x.EstatusId != 1));
             }
             List<AdqSolicitud> solicitudesDashboard = await consulta.Include(x => x.Estatus).Include(x => x.Area)
                 .ToListAsync(HttpContext.RequestAborted);

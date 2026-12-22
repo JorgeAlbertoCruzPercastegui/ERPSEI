@@ -18,6 +18,8 @@
 
         public bool EsAgenteAsignado { get; init; }
 
+        public bool EsAgenteSeguimiento { get; init; }
+
         public bool EsAprobadorPresupuestal { get; init; }
 
         public bool EsObservadorPresupuestal { get; init; }
@@ -37,7 +39,6 @@
             SolicitudExiste &&
             (
                 TieneAlcanceGlobal ||
-                TieneAlcanceArea ||
                 EsAgenteAsignado
             );
 
@@ -51,7 +52,7 @@
                 EsObservadorPresupuestal ||
                 (
                     AbacPuedeVisualizar &&
-                    TieneAlcanceOperativo
+                    (TieneAlcanceOperativo || EsAgenteSeguimiento)
                 )
             );
 

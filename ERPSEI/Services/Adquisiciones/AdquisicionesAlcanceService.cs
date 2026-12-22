@@ -242,7 +242,9 @@ namespace ERPSEI.Services.Adquisiciones
                             x.Id,
                             x.AreaId,
                             x.UsuarioSolicitanteId,
-                            x.UsuarioAsignadoId
+                            x.UsuarioAsignadoId,
+                            x.EstatusId,
+                            x.FechaEnvio
                         }
                     )
                     .FirstOrDefaultAsync(
@@ -262,10 +264,10 @@ namespace ERPSEI.Services.Adquisiciones
             // VALIDAR ALCANCE DEL ÁREA
             // =====================================================
 
-            bool tieneAlcanceArea =
-                alcance.AreasAutorizadas.Contains(
-                    solicitud.AreaId
-                );
+            // Las áreas autorizadas se mantienen para crear solicitudes/configuración,
+            // pero no otorgan acceso a expedientes ajenos. La autorización por participación
+            // individual (jefe/firmante/observador) se resuelve separadamente.
+            bool tieneAlcanceArea = false;
 
             // =====================================================
             // VALIDAR SOLICITANTE
@@ -295,6 +297,7 @@ namespace ERPSEI.Services.Adquisiciones
             // =====================================================
 
             bool esAgenteAsignado =
+                (alcance.EsUsuarioAdquisiciones || alcance.TieneAlcanceGlobal) &&
                 solicitud.UsuarioAsignadoId == usuarioId
                 &&
                 await _context.AdqAsignaciones
@@ -303,7 +306,7 @@ namespace ERPSEI.Services.Adquisiciones
                         x =>
                             x.SolicitudId == solicitudId &&
                             x.UsuarioAsignadoId == usuarioId &&
-                            x.Activa,
+                            x.Activa && x.FechaFin == null,
                         cancellationToken
                     );
 
@@ -424,6 +427,9 @@ namespace ERPSEI.Services.Adquisiciones
 
                 EsAgenteAsignado =
                     esAgenteAsignado,
+
+                EsAgenteSeguimiento = alcance.EsUsuarioAdquisiciones &&
+                    solicitud.FechaEnvio.HasValue && solicitud.EstatusId != 1,
 
                 EsAprobadorPresupuestal =
                     esAprobadorPresupuestal,

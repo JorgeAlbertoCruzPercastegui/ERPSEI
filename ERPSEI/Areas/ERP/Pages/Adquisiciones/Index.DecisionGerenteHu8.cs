@@ -149,12 +149,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 var revisionesIniciales =
                     aprobaciones.Where(
                         x =>
-                            x.TipoAprobacion ==
-                                AdquisicionesFlujoHu8
-                                    .TipoRevisionInicial &&
-                            x.Orden == 1 &&
-                            x.Estatus == "Aprobada" &&
-                            x.FechaRespuesta.HasValue
+                            AdquisicionesFlujoHu8.EsRevisionInicialCumplida(x, solicitud.UsuarioSolicitanteId)
                     )
                     .ToList();
 
@@ -220,7 +215,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
                 if (aprobar &&
                     !administradores.Any(
-                        x => x != solicitud.UsuarioSolicitanteId
+                        x => x != solicitud.UsuarioSolicitanteId || revisionesIniciales.Any(a => AdquisicionesFlujoHu8.EsRevisionInicialOmitida(a, solicitud.UsuarioSolicitanteId))
                     ))
                 {
                     TempData["MensajeError"] =

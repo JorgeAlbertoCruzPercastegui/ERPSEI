@@ -23,19 +23,13 @@ namespace ERPSEI.Services.Adquisiciones
                 return query;
             }
 
-            int[] areas =
-                alcance.AreasAutorizadas.ToArray();
+            string usuarioId = alcance.UsuarioId;
+            if (!alcance.EsUsuarioAdquisiciones)
+                return query.Where(x => false);
 
-            if (areas.Length == 0)
-            {
-                return query.Where(
-                    x => false
-                );
-            }
-
-            return query.Where(
-                x => areas.Contains(x.AreaId)
-            );
+            return query.Where(x => x.UsuarioAsignadoId == usuarioId &&
+                x.Asignaciones.Any(a => a.UsuarioAsignadoId == usuarioId &&
+                    a.Activa && a.FechaFin == null));
         }
 
         public static IQueryable<AdqSolicitud>

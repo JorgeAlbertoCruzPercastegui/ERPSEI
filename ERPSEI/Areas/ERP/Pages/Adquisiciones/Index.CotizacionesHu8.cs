@@ -127,8 +127,15 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         ct
                     );
 
-            if (!esSolicitante &&
-                !esAdministradorCentral)
+            bool agenteAsignado = !esSolicitante &&
+                await AdquisicionesFlujoHu8.EsAgenteElegibleAsync(_context, usuario.Id, ct) &&
+                await _context.AdqAsignaciones.AnyAsync(a => a.SolicitudId == solicitud.Id &&
+                    a.UsuarioAsignadoId == usuario.Id && a.Activa && a.FechaFin == null, ct) &&
+                await _context.AdqSolicitudes.AnyAsync(s => s.Id == solicitud.Id &&
+                    s.UsuarioAsignadoId == usuario.Id, ct) &&
+                (solicitud.EstatusId == 8 || solicitud.EstatusId == 9);
+
+            if (!esSolicitante && !esAdministradorCentral && !agenteAsignado)
             {
                 return false;
             }
@@ -225,8 +232,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             // Adquisiciones central puede complementar
             // cotizaciones de solicitudes ajenas.
 
-            if (esAdministradorCentral &&
-                !esSolicitante)
+            if ((esAdministradorCentral || agenteAsignado) && !esSolicitante)
             {
                 return true;
             }
@@ -291,12 +297,11 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 return false;
             }
 
-            return await AdquisicionesFlujoHu8
-                .EsAdministradorCentralAsync(
-                    _context,
-                    usuarioId,
-                    ct
-                );
+            return await AdquisicionesFlujoHu8.EsAdministradorCentralAsync(_context, usuarioId, ct) ||
+                (await AdquisicionesFlujoHu8.EsAgenteElegibleAsync(_context, usuarioId, ct) &&
+                 await _context.AdqSolicitudes.AnyAsync(s => s.Id == solicitudId && s.UsuarioAsignadoId == usuarioId, ct) &&
+                 await _context.AdqAsignaciones.AnyAsync(a => a.SolicitudId == solicitudId &&
+                     a.UsuarioAsignadoId == usuarioId && a.Activa && a.FechaFin == null, ct));
         }
     }
 }

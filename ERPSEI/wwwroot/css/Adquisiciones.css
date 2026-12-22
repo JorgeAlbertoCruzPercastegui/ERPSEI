@@ -6446,3 +6446,54 @@ td {
 .adq-page table tbody td:last-child {
     vertical-align: middle;
 }
+
+
+/* =====================================================
+   BANDEJA DE ADQUISICIONES - ACCIONES HORIZONTALES
+   ===================================================== */
+
+#bandejaAdquisiciones .adq-table th:last-child,
+#bandejaAdquisiciones .adq-table td:last-child {
+    width: 120px;
+    min-width: 120px;
+    text-align: center !important;
+    vertical-align: middle !important;
+    white-space: nowrap !important;
+}
+
+    /* Mantener los botones en una sola fila */
+    #bandejaAdquisiciones .adq-table td:last-child > .d-inline-flex {
+        display: inline-flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 6px !important;
+    }
+
+        /* Evitar que los contenedores de los botones se reduzcan */
+        #bandejaAdquisiciones .adq-table td:last-child > .d-inline-flex > span {
+            display: inline-flex !important;
+            flex: 0 0 auto !important;
+            width: auto !important;
+        }
+
+    /* Tamaño uniforme de los botones */
+    #bandejaAdquisiciones .adq-table td:last-child .btn {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        width: 32px !important;
+        min-width: 32px !important;
+        height: 32px;
+        padding: 0;
+        flex-shrink: 0;
+    }
+
+/* Evitar que la fecha se divida en dos líneas */
+#bandejaAdquisiciones .adq-table th:nth-child(5),
+#bandejaAdquisiciones .adq-table td:nth-child(5) {
+    width: 105px;
+    min-width: 105px;
+    white-space: nowrap !important;
+}

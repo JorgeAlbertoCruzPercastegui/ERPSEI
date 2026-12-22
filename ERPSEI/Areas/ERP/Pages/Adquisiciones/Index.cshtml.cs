@@ -10883,6 +10883,9 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
         public class SolicitudAdquisicionesDto
         {
+            public bool PuedeAprobarFila { get; set; }
+            public bool PuedeAsignarFila { get; set; }
+
             public int Id
             {
                 get;
@@ -11189,23 +11192,47 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
         // GET
         // =========================================================
 
-        public async Task<IActionResult>
-            OnGetAsync()
+
+        public async Task<IActionResult> OnGetAsync()
         {
             AppUser? usuarioActual =
                 await ObtenerUsuarioActualAsync();
-
 
             if (usuarioActual == null)
             {
                 return Challenge();
             }
 
+            // =====================================================
+            // VALIDAR ACCESO A SOLICITUD DESDE URL DIRECTA
+            // =====================================================
 
-            await CargarPantallaAsync(
-                usuarioActual
-            );
+            if (Request.Query.TryGetValue("openId", out var valoresOpenId))
+            {
+                if (valoresOpenId.Count != 1 ||
+                    !int.TryParse(valoresOpenId[0], out int solicitudId) ||
+                    solicitudId <= 0 ||
+                    !await AutorizarOperacionHu6Async(
+                        solicitudId,
+                        AdquisicionesOperacion.Consultar))
+                {
+                    _logger.LogWarning(
+                        "Acceso no autorizado mediante URL directa. Usuario: {UsuarioId}",
+                        usuarioActual.Id
+                    );
 
+                    TempData["MensajeError"] =
+                        "No tienes autorización para consultar esta solicitud.";
+
+                    return RedirectToPage();
+                }
+            }
+
+            // =====================================================
+            // CARGAR PANTALLA CON INFORMACIÓN AUTORIZADA
+            // =====================================================
+
+            await CargarPantallaAsync(usuarioActual);
 
             return Page();
         }
@@ -12032,7 +12059,9 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             solicitud.UsuarioSolicitanteId
                         );
 
-                    if (administradores.Count == 0)
+                    if (administradores.Count == 0 &&
+                        !await AdquisicionesFlujoHu8.EsAdministradorCentralAsync(
+                            _context, solicitud.UsuarioSolicitanteId, ct))
                     {
                         TempData["MensajeError"] =
                             "No existe un administrador de Adquisiciones habilitado para revisar la solicitud.";
@@ -12233,16 +12262,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 {
                     try
                     {
-                        var destinatariosHu8 =
-                            await ObtenerDestinatariosRevisionInicialHu8Async(
-                                solicitud.UsuarioSolicitanteId
-                            );
-
-                        await NotificarCorreoHu8SeguroAsync(
-                            solicitud.Id,
-                            destinatariosHu8,
-                            AdquisicionesFlujoHu8.EventoEnvioInicial
-                        );
+                        await NotificarEnvioHu8Async(solicitud);
                     }
                     catch (Exception exCorreo)
                     {
@@ -13019,6 +13039,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             }
 
 
+            if (solicitud.VersionFlujo == AdquisicionesFlujoHu8.VersionActual) return Forbid();
+
             if (
                 solicitud.EstatusId != 3
                 &&
@@ -13195,12 +13217,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     usuarioAsignado.Id !=
                         solicitud.UsuarioSolicitanteId
                     &&
-                    await AdquisicionesFlujoHu8
-                        .EsAdministradorCentralAsync(
-                            _context,
-                            usuarioAsignado.Id,
-                            HttpContext.RequestAborted
-                        );
+                    await AdquisicionesFlujoHu8.EsAgenteElegibleAsync(_context, usuarioAsignado.Id, HttpContext.RequestAborted);
             }
             else if (solicitud.VersionFlujo ==
                      AdquisicionesFlujoHu8.VersionAnterior)
@@ -19813,7 +19830,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             usuarioActual.Id
                         );
 
-                    if (administradores.Count == 0)
+                    if (administradores.Count == 0 &&
+                        !await AdquisicionesFlujoHu8.EsAdministradorCentralAsync(_context, usuarioActual.Id, ct))
                     {
                         throw new InvalidOperationException(
                             "No existe un administrador de Adquisiciones habilitado para revisar la solicitud."
@@ -20049,16 +20067,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 {
                     try
                     {
-                        var destinatariosHu8 =
-                            await ObtenerDestinatariosRevisionInicialHu8Async(
-                                solicitud.UsuarioSolicitanteId
-                            );
-
-                        await NotificarCorreoHu8SeguroAsync(
-                            solicitud.Id,
-                            destinatariosHu8,
-                            AdquisicionesFlujoHu8.EventoEnvioInicial
-                        );
+                        await NotificarEnvioHu8Async(solicitud);
                     }
                     catch (Exception exCorreo)
                     {
@@ -21079,7 +21088,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 );
 
 
-            bool tieneAccesoRolAdquisiciones = (await ObtenerAccesoSolicitudHu6Async(id)).TieneAlcanceOperativo;
+            var accesoDetalle = await ObtenerAccesoSolicitudHu6Async(id);
+            bool tieneAccesoRolAdquisiciones = accesoDetalle.TieneAlcanceOperativo || accesoDetalle.EsAgenteSeguimiento;
 
 
             bool tienePermisoVisualizar =
@@ -21551,7 +21561,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
 
             bool esUsuarioAdquisiciones =
-                permisoAdquisiciones != null
+                (await ObtenerAccesoSolicitudHu6Async(solicitud.Id)).EsAgenteSeguimiento ||
+                (permisoAdquisiciones != null
                 &&
                 (
                     permisoAdquisiciones.PuedeVisualizar
@@ -21565,7 +21576,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     permisoAdquisiciones.PuedeCotizar
                     ||
                     permisoAdquisiciones.PuedeAdministrar
-                );
+                ));
 
 
             bool esAgenteAsignado =
@@ -22188,6 +22199,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
 
             bool esUsuarioAdquisiciones =
+                (await ObtenerAccesoSolicitudHu6Async(solicitud.Id)).EsAgenteSeguimiento ||
                 await _context.AdqPermisosUsuarios
                     .AsNoTracking()
                     .AnyAsync(
@@ -23436,14 +23448,14 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             // APROBAR
             // =========================================================
 
-            PuedeAprobarAdquisiciones = _alcanceAdquisiciones.UsuarioValido && (TieneAlcanceGlobalAdquisiciones || EsGestorAdquisicionesArea);
+            PuedeAprobarAdquisiciones = _alcanceAdquisiciones.UsuarioValido && TieneAlcanceGlobalAdquisiciones;
 
 
             // =========================================================
             // ASIGNAR
             // =========================================================
 
-            PuedeAsignarAdquisiciones = _alcanceAdquisiciones.UsuarioValido && (TieneAlcanceGlobalAdquisiciones || EsGestorAdquisicionesArea);
+            PuedeAsignarAdquisiciones = _alcanceAdquisiciones.UsuarioValido && TieneAlcanceGlobalAdquisiciones;
 
             // =========================================================
             // CAPACIDADES VISUALES
@@ -23478,15 +23490,9 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 );
 
 
-            PuedeVerBandejaAdquisiciones =
-                _alcanceAdquisiciones.UsuarioValido
-                &&
-                AbacPuedeVisualizar
-                &&
-                (
-                    TieneAlcanceGlobalAdquisiciones ||
-                    EsGestorAdquisicionesArea
-                );
+            PuedeVerBandejaAdquisiciones = _alcanceAdquisiciones.UsuarioValido &&
+                AbacPuedeVisualizar && (TieneAlcanceGlobalAdquisiciones ||
+                    EsUsuarioOperativoAdquisiciones);
 
 
             PuedeVerOrdenesAsignadas =
@@ -23496,8 +23502,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 &&
                 (
                     TieneAlcanceGlobalAdquisiciones ||
-                    EsUsuarioOperativoAdquisiciones ||
-                    EsGestorAdquisicionesArea
+                    EsUsuarioOperativoAdquisiciones
                 );
 
 
@@ -23544,8 +23549,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             bool alcanceGlobal =
                 TieneAlcanceGlobalAdquisiciones;
 
-            int[] areasAutorizadas =
-                AreasAutorizadasAdquisiciones.ToArray();
+
 
             // =====================================================
             // HU8 - VALIDAR ADMINISTRACIÓN CENTRAL
@@ -23562,8 +23566,10 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             string usuarioActualId =
                 _alcanceAdquisiciones.UsuarioId;
 
-            if (!alcanceGlobal &&
-                areasAutorizadas.Length == 0)
+            bool seguimientoAgente = EsUsuarioOperativoAdquisiciones && AbacPuedeVisualizar;
+            bool editarBandeja = AbacPuedeEditar;
+
+            if (!alcanceGlobal && !seguimientoAgente)
             {
                 return;
             }
@@ -23593,16 +23599,16 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         !solicitud.Eliminado
                         &&
                         (
+                            ((seguimientoAgente || esAdministradorCentralHu8) &&
+                                solicitud.FechaEnvio != null && solicitud.EstatusId != 1)
+                            ||
                             // HU6 - Conservar alcance anterior.
 
                             (
                                 solicitud.VersionFlujo == 0
                                 &&
                                 (
-                                    alcanceGlobal ||
-                                    areasAutorizadas.Contains(
-                                        solicitud.AreaId
-                                    )
+                                    alcanceGlobal
                                 )
                                 &&
                                 (
@@ -23633,6 +23639,17 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     select new SolicitudAdquisicionesDto
                     {
                         Id = solicitud.Id,
+                        PuedeAprobarFila = solicitud.VersionFlujo == 0 && editarBandeja &&
+                            alcanceGlobal,
+                        PuedeAsignarFila = editarBandeja &&
+                            ((solicitud.VersionFlujo == 0 &&
+                              alcanceGlobal) ||
+                             (solicitud.VersionFlujo == 8 && esAdministradorCentralHu8 &&
+                              (solicitud.UsuarioSolicitanteId != usuarioActualId ||
+                               solicitud.Aprobaciones.Any(a => a.Orden == 1 &&
+                                   a.TipoAprobacion == AdquisicionesFlujoHu8.TipoRevisionInicial &&
+                                   a.Estatus == AdquisicionesFlujoHu8.EstadoRevisionNoAplica &&
+                                   a.UsuarioAprobadorId == usuarioActualId && a.FechaRespuesta.HasValue)))),
 
                         Folio = solicitud.Folio,
 
@@ -23683,16 +23700,15 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             List<string> idsAgentes;
             if (TieneAlcanceGlobalAdquisiciones)
             {
-                var rolesArea = _context.AdqRolesAreas.AsNoTracking().Where(x => x.Activo && !x.Eliminado).Select(x => x.RolId);
                 idsAgentes = await (from ur in _context.UserRoles.AsNoTracking()
                                     join r in _context.Roles.AsNoTracking() on ur.RoleId equals r.Id
-                                    where r.NormalizedName == "USUARIO ADQUISICIONES" || rolesArea.Contains(r.Id)
+                                    where r.NormalizedName == "USUARIO ADQUISICIONES"
                                     select ur.UserId).Distinct().ToListAsync(HttpContext.RequestAborted);
                 idsAgentes.Add(_alcanceAdquisiciones.UsuarioId);
             }
             else
             {
-                idsAgentes = EsGestorAdquisicionesArea ? new List<string> { _alcanceAdquisiciones.UsuarioId } : new List<string>();
+                idsAgentes = new List<string>();
             }
 
 
@@ -23939,35 +23955,9 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
         private async Task CargarOrdenesAsignadasAsync(
             AppUser usuarioActual)
         {
-            EsAgenteCompras =
-                    _alcanceAdquisiciones.UsuarioValido
-                    &&
-                    (
-                        TieneAlcanceGlobalAdquisiciones
-                        ||
-                        (
-                            (
-                                EsUsuarioOperativoAdquisiciones ||
-                                EsGestorAdquisicionesArea
-                            )
-                            &&
-                            AbacPuedeEditar
-                            &&
-                            await _context.AdqPermisosUsuarios
-                                .AsNoTracking()
-                                .AnyAsync(
-                                    x =>
-                                        x.UsuarioId == usuarioActual.Id
-                                        &&
-                                        (
-                                            x.PuedeCotizar ||
-                                            x.PuedeAdministrar ||
-                                            x.PuedeTodo
-                                        ),
-                                    HttpContext.RequestAborted
-                                )
-                        )
-                    );
+            EsAgenteCompras = _alcanceAdquisiciones.UsuarioValido &&
+                (TieneAlcanceGlobalAdquisiciones ||
+                    (EsUsuarioOperativoAdquisiciones && AbacPuedeVisualizar && AbacPuedeEditar));
 
             if (!PuedeVerOrdenesAsignadas)
             {
@@ -23979,12 +23969,6 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
             bool alcanceGlobal =
     TieneAlcanceGlobalAdquisiciones;
-
-            bool esGestorArea =
-                EsGestorAdquisicionesArea;
-
-            int[] areasAutorizadas =
-                AreasAutorizadasAdquisiciones.ToArray();
 
             bool puedeVerComoCreador =
                 alcanceGlobal;
@@ -24000,6 +23984,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         usuarioActual.Id,
                         HttpContext.RequestAborted
                     );
+
+            bool agenteOperativoHu8 = EsUsuarioOperativoAdquisiciones;
 
             OrdenesAsignadas =
                 await (
@@ -24040,12 +24026,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             solicitud.VersionFlujo == 0
                             ||
                             (
-                                solicitud.VersionFlujo == 8
-                                &&
-                                esAdministradorCentralHu8
-                                &&
-                                solicitud.UsuarioSolicitanteId !=
-                                    usuarioActual.Id
+                                solicitud.VersionFlujo == 8 &&
+                                (esAdministradorCentralHu8 || agenteOperativoHu8)
                             )
                         )
                         &&
@@ -24054,7 +24036,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             // GESTOR DEL ÁREA AUTORIZADA
                             // =================================================
 
-                            ((alcanceGlobal || (esGestorArea && areasAutorizadas.Contains(solicitud.AreaId))) && (solicitud.EstatusId >= 8 && solicitud.EstatusId <= 17))
+                            (alcanceGlobal && (solicitud.EstatusId >= 8 && solicitud.EstatusId <= 17))
 
                             ||
 
@@ -24063,6 +24045,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             // =================================================
 
                             (
+                                (alcanceGlobal || agenteOperativoHu8) &&
                                 solicitud.UsuarioAsignadoId ==
                                     usuarioActual.Id
                                 &&
@@ -24076,7 +24059,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                                         asignacion.UsuarioAsignadoId ==
                                             usuarioActual.Id
                                         &&
-                                        asignacion.Activa
+                                        asignacion.Activa && asignacion.FechaFin == null
                                 )
                             )
 
@@ -24492,8 +24475,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             if (solicitud.VersionFlujo ==
                 AdquisicionesFlujoHu8.VersionAnterior)
             {
-                return acceso.TieneAlcanceGlobal ||
-                       acceso.TieneAlcanceArea;
+                return acceso.TieneAlcanceGlobal;
             }
 
             // =====================================================
@@ -24514,11 +24496,22 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 return false;
             }
 
-            if (solicitud.UsuarioSolicitanteId ==
-                usuario.Id)
-            {
+            if (solicitud.UsuarioSolicitanteId == usuario.Id &&
+                (solicitud.EstatusId != 5 || !await _context.AdqAprobaciones.AsNoTracking().AnyAsync(
+                    a => a.SolicitudId == solicitudId && a.Orden == 1 &&
+                         a.TipoAprobacion == AdquisicionesFlujoHu8.TipoRevisionInicial &&
+                         a.Estatus == AdquisicionesFlujoHu8.EstadoRevisionNoAplica &&
+                         a.UsuarioAprobadorId == usuario.Id && a.FechaRespuesta.HasValue, ct) ||
+                    !await _context.AdqAprobaciones.AsNoTracking().AnyAsync(a =>
+                        a.SolicitudId == solicitudId && a.Orden == 2 &&
+                        a.TipoAprobacion == AdquisicionesFlujoHu8.TipoAprobacionGerente &&
+                        a.Estatus == "Aprobada" && a.FechaRespuesta.HasValue &&
+                        a.UsuarioAprobadorId != usuario.Id, ct) ||
+                    !await _context.AdqAprobaciones.AsNoTracking().AnyAsync(a =>
+                        a.SolicitudId == solicitudId && a.Orden == 3 &&
+                        a.TipoAprobacion == AdquisicionesFlujoHu8.TipoValidacionFinal &&
+                        a.Estatus == "Aprobada" && a.FechaRespuesta.HasValue, ct)))
                 return false;
-            }
 
             // Las nuevas revisiones solamente pueden procesarse
             // mediante los handlers específicos de HU8.
@@ -24543,16 +24536,14 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
         private async Task<bool> PuedeAsignarAgenteHu6Async(int areaId, string usuarioId)
         {
             var alcance = await _adquisicionesAlcanceService.ObtenerAlcanceAsync(User, HttpContext.RequestAborted);
-            if (!alcance.TieneAlcanceArea(areaId)) return false;
-            // El gestor local se autoasigna. El administrador global puede apoyar y asignar agentes autorizados.
-            if (!alcance.TieneAlcanceGlobal && usuarioId != alcance.UsuarioId) return false;
+            if (!alcance.UsuarioValido || !alcance.TieneAlcanceGlobal || areaId <= 0) return false;
             if (!await _context.Users.AsNoTracking().AnyAsync(x => x.Id == usuarioId && !x.IsBanned, HttpContext.RequestAborted)) return false;
             return await (from ur in _context.UserRoles.AsNoTracking()
                           join r in _context.Roles.AsNoTracking() on ur.RoleId equals r.Id
                           where ur.UserId == usuarioId &&
                               (r.NormalizedName == "ADMINISTRADOR" || r.NormalizedName == "ADMINISTRADOR ADQUISICIONES" ||
-                               (alcance.TieneAlcanceGlobal && r.NormalizedName == "USUARIO ADQUISICIONES") ||
-                               _context.AdqRolesAreas.Any(a => a.RolId == r.Id && a.AreaId == areaId && a.Activo && !a.Eliminado))
+                               r.NormalizedName == "ADQUISICIONES ADMINISTRADOR" ||
+                               r.NormalizedName == "USUARIO ADQUISICIONES")
                           select ur.UserId).AnyAsync(HttpContext.RequestAborted);
         }
 
@@ -24660,7 +24651,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 // administrativamente su propia solicitud.
 
                 if (esSolicitante ||
-                    !esAdministradorCentral)
+                    (!esAdministradorCentral && !(acceso.EsAgenteAsignado &&
+                        await AdquisicionesFlujoHu8.EsAgenteElegibleAsync(_context, usuario.Id, ct))))
                 {
                     return false;
                 }
@@ -24691,6 +24683,11 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             // HU8 - PROTEGER VISIBILIDAD DURANTE REVISIONES
             // =====================================================
 
+
+            // =====================================================
+            // HU8 - PROTEGER VISIBILIDAD DURANTE REVISIONES
+            // =====================================================
+
             bool etapaRevision =
                 solicitud.EstatusId ==
                     AdquisicionesFlujoHu8.PendienteRevisionInicial ||
@@ -24701,6 +24698,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
             if (etapaRevision)
             {
+                // Jefe directo con autorización pendiente.
                 bool esJefeAsignado =
                     solicitud.EstatusId ==
                         AdquisicionesFlujoHu8.PendienteGerente &&
@@ -24708,25 +24706,60 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         .AsNoTracking()
                         .AnyAsync(
                             x =>
-                                x.SolicitudId ==
-                                    solicitud.Id &&
-                                x.UsuarioAprobadorId ==
-                                    usuario.Id &&
+                                x.SolicitudId == solicitud.Id &&
+                                x.UsuarioAprobadorId == usuario.Id &&
                                 x.TipoAprobacion ==
-                                    AdquisicionesFlujoHu8
-                                        .TipoAprobacionGerente &&
+                                    AdquisicionesFlujoHu8.TipoAprobacionGerente &&
                                 x.Orden == 2 &&
                                 x.Estatus == "Pendiente",
                             ct
                         );
 
+                // Operaciones de consulta, sin modificar
+                // las autorizaciones ni el flujo.
+                bool esOperacionConsulta =
+                    operacion == AdquisicionesOperacion.Consultar ||
+                    operacion == AdquisicionesOperacion.ConsultarComoParticipante ||
+                    operacion == AdquisicionesOperacion.Descargar;
+
+                // Conservar acceso de consulta al jefe directo
+                // después de registrar su aprobación.
+                bool esJefeConConsultaHistorica =
+                    solicitud.EstatusId ==
+                        AdquisicionesFlujoHu8.PendienteValidacionFinal &&
+                    esOperacionConsulta &&
+                    await _context.AdqAprobaciones
+                        .AsNoTracking()
+                        .AnyAsync(
+                            x =>
+                                x.SolicitudId == solicitud.Id &&
+                                x.UsuarioAprobadorId == usuario.Id &&
+                                x.TipoAprobacion ==
+                                    AdquisicionesFlujoHu8.TipoAprobacionGerente &&
+                                x.Orden == 2 &&
+                                x.Estatus == "Aprobada",
+                            ct
+                        );
+
+                // Permitir seguimiento a agentes autorizados.
+                bool esAgenteConSeguimiento =
+                    acceso.EsAgenteSeguimiento &&
+                    (
+                        operacion == AdquisicionesOperacion.Consultar ||
+                        operacion == AdquisicionesOperacion.Comentar ||
+                        operacion == AdquisicionesOperacion.Descargar
+                    );
+
                 if (!esSolicitante &&
                     !esAdministradorCentral &&
-                    !esJefeAsignado)
+                    !esJefeAsignado &&
+                    !esJefeConConsultaHistorica &&
+                    !esAgenteConSeguimiento)
                 {
                     return false;
                 }
             }
+
 
             // =====================================================
             // CONSERVAR LAS DEMÁS REGLAS ABAC

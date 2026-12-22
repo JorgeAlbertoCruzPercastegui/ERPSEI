@@ -43,6 +43,48 @@ namespace ERPSEI.Services.Adquisiciones
         public const string TipoRevisionInicial =
             "RevisionInicialAdquisiciones";
 
+        public const string EstadoRevisionNoAplica = "NoAplica";
+
+        public static bool EsRevisionInicialOmitida(AdqAprobacion a, string solicitanteId) =>
+            a.Orden == 1 && a.TipoAprobacion == TipoRevisionInicial &&
+            a.Estatus == EstadoRevisionNoAplica && a.FechaRespuesta.HasValue &&
+            a.UsuarioAprobadorId == solicitanteId;
+
+        public static bool EsRevisionInicialCumplida(AdqAprobacion a, string solicitanteId) =>
+            EsRevisionInicialOmitida(a, solicitanteId) ||
+            (a.Orden == 1 && a.TipoAprobacion == TipoRevisionInicial &&
+             a.Estatus == "Aprobada" && a.FechaRespuesta.HasValue &&
+             a.UsuarioAprobadorId != solicitanteId);
+
+        // Para seguimiento se exige rol vigente y Visualizar; Editar solo para decidir/rechazar.
+        public static Task<List<string>> ObtenerAgentesSeguimientoAsync(
+            ApplicationDbContext context, CancellationToken ct = default) =>
+            (from u in context.Users.AsNoTracking()
+             join ur in context.UserRoles.AsNoTracking() on u.Id equals ur.UserId
+             join r in context.Roles.AsNoTracking() on ur.RoleId equals r.Id
+             where !u.IsBanned && r.NormalizedName == "USUARIO ADQUISICIONES" &&
+                 context.AdqPermisosUsuarios.Any(p => p.UsuarioId == u.Id &&
+                     (p.PuedeTodo || p.PuedeVisualizar))
+             select u.Id).Distinct().ToListAsync(ct);
+
+        public static async Task<bool> EsAgenteSeguimientoAsync(
+            ApplicationDbContext context, string usuarioId, CancellationToken ct = default) =>
+            (await ObtenerAgentesSeguimientoAsync(context, ct)).Contains(usuarioId);
+
+        public static Task<List<string>> ObtenerAgentesElegiblesAsync(
+            ApplicationDbContext context, CancellationToken ct = default) =>
+            (from u in context.Users.AsNoTracking()
+             join ur in context.UserRoles.AsNoTracking() on u.Id equals ur.UserId
+             join r in context.Roles.AsNoTracking() on ur.RoleId equals r.Id
+             where !u.IsBanned && r.NormalizedName == "USUARIO ADQUISICIONES" &&
+                 context.AdqPermisosUsuarios.Any(p => p.UsuarioId == u.Id &&
+                     (p.PuedeTodo || (p.PuedeVisualizar && p.PuedeEditar)))
+             select u.Id).Distinct().ToListAsync(ct);
+
+        public static async Task<bool> EsAgenteElegibleAsync(
+            ApplicationDbContext context, string usuarioId, CancellationToken ct = default) =>
+            (await ObtenerAgentesElegiblesAsync(context, ct)).Contains(usuarioId);
+
         public const string TipoAprobacionGerente =
             "GerenteArea";
 

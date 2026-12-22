@@ -88,6 +88,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             public DateTime? FechaEnvio { get; set; }
 
             public bool PuedeDecidir { get; set; }
+            public bool PuedeRechazar { get; set; }
 
             public bool EsRevisionInicial =>
                 EstatusId ==
@@ -120,7 +121,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
             // VALIDAR ROL Y PERMISOS CENTRALES
             // =============================================
 
-            PuedeVerBandejaHu8 =
+            bool esCentral =
                 await AdquisicionesFlujoHu8
                     .EsAdministradorCentralAsync(
                         _context,
@@ -128,6 +129,9 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         ct
                     );
 
+            bool agenteSeguimiento = await AdquisicionesFlujoHu8.EsAgenteSeguimientoAsync(_context, usuarioId, ct);
+            bool agenteRechazo = await AdquisicionesFlujoHu8.EsAgenteElegibleAsync(_context, usuarioId, ct);
+            PuedeVerBandejaHu8 = esCentral || agenteSeguimiento;
             if (!PuedeVerBandejaHu8)
             {
                 return;
@@ -146,6 +150,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             x.VersionFlujo ==
                                 AdquisicionesFlujoHu8
                                     .VersionActual &&
+                            (esCentral || (x.FechaEnvio.HasValue &&
+                                x.EstatusId == AdquisicionesFlujoHu8.PendienteRevisionInicial)) &&
                             (
                                 x.EstatusId ==
                                     AdquisicionesFlujoHu8
@@ -309,9 +315,20 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             FechaEnvio =
                                 x.FechaEnvio,
 
-                            PuedeDecidir =
-                                x.UsuarioSolicitanteId !=
-                                    usuarioId
+                            PuedeDecidir = esCentral && (x.UsuarioSolicitanteId != usuarioId ||
+                                (x.EstatusId == AdquisicionesFlujoHu8.PendienteValidacionFinal &&
+                                 x.Aprobaciones.Any(a => a.Orden == 1 &&
+                                     a.TipoAprobacion == AdquisicionesFlujoHu8.TipoRevisionInicial &&
+                                     a.Estatus == AdquisicionesFlujoHu8.EstadoRevisionNoAplica &&
+                                     a.UsuarioAprobadorId == usuarioId && a.FechaRespuesta.HasValue))),
+                            PuedeRechazar = (esCentral && (x.UsuarioSolicitanteId != usuarioId ||
+                                (x.EstatusId == AdquisicionesFlujoHu8.PendienteValidacionFinal &&
+                                 x.Aprobaciones.Any(a => a.Orden == 1 &&
+                                     a.TipoAprobacion == AdquisicionesFlujoHu8.TipoRevisionInicial &&
+                                     a.Estatus == AdquisicionesFlujoHu8.EstadoRevisionNoAplica &&
+                                     a.UsuarioAprobadorId == usuarioId && a.FechaRespuesta.HasValue)))) ||
+                                (agenteRechazo && x.UsuarioSolicitanteId != usuarioId &&
+                                 x.EstatusId == AdquisicionesFlujoHu8.PendienteRevisionInicial)
                         }
                     )
 

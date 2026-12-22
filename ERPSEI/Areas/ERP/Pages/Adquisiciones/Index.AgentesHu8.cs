@@ -116,7 +116,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
             var idsAdministradores =
                 await AdquisicionesFlujoHu8
-                    .ObtenerAdministradoresCentralesAsync(
+                    .ObtenerAgentesElegiblesAsync(
                         _context,
                         ct
                     );

@@ -123,7 +123,10 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                             ct
                         );
 
-                if (!autorizado)
+                bool rechazoAgente = !autorizado && !aprobar && esRevisionInicial &&
+                    await AdquisicionesFlujoHu8.EsAgenteElegibleAsync(_context, usuario.Id, ct);
+
+                if (!autorizado && !rechazoAgente)
                     return Forbid();
 
                 var solicitud =
@@ -138,12 +141,17 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 if (solicitud == null)
                     return NotFound();
 
-                // No permitir autoaprobación central.
-                if (solicitud.UsuarioSolicitanteId ==
-                    usuario.Id)
-                {
+                if (rechazoAgente && !solicitud.FechaEnvio.HasValue)
                     return Forbid();
-                }
+
+                // No permitir autoaprobación central ni rechazo propio durante revisión inicial.
+                if (solicitud.UsuarioSolicitanteId == usuario.Id &&
+                    (esRevisionInicial || !await _context.AdqAprobaciones.AsNoTracking().AnyAsync(
+                        a => a.SolicitudId == solicitud.Id && a.Orden == 1 &&
+                             a.TipoAprobacion == AdquisicionesFlujoHu8.TipoRevisionInicial &&
+                             a.Estatus == AdquisicionesFlujoHu8.EstadoRevisionNoAplica &&
+                             a.UsuarioAprobadorId == usuario.Id && a.FechaRespuesta.HasValue, ct)))
+                    return Forbid();
 
                 int estadoEsperado =
                     esRevisionInicial
@@ -219,16 +227,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                 }
                 else
                 {
-                    bool revisionInicialValida =
-                        aprobaciones.Count(
-                            x =>
-                                x.TipoAprobacion ==
-                                    AdquisicionesFlujoHu8
-                                        .TipoRevisionInicial &&
-                                x.Orden == 1 &&
-                                x.Estatus == "Aprobada" &&
-                                x.FechaRespuesta.HasValue
-                        ) == 1;
+                    bool revisionInicialValida = aprobaciones.Count(x =>
+                        AdquisicionesFlujoHu8.EsRevisionInicialCumplida(x, solicitud.UsuarioSolicitanteId)) == 1;
 
                     bool gerenteValido =
                         aprobaciones.Count(
@@ -388,7 +388,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
                 string descripcion =
                     !aprobar
-                        ? "Adquisiciones rechazó la solicitud."
+                        ? (rechazoAgente ? "El agente de Adquisiciones rechazó la solicitud en revisión inicial." : "Adquisiciones rechazó la solicitud.")
                         : esRevisionInicial
                             ? "Adquisiciones completó la revisión inicial y envió la solicitud al jefe directo."
                             : "Adquisiciones completó la validación final y liberó la solicitud al proceso operativo.";
@@ -475,6 +475,19 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     usuario.Id
                 );
 
+                // Si se rechaza, mantener informada a administración central.
+                var destinatariosRechazo = new List<string>();
+                if (!aprobar)
+                {
+                    destinatariosRechazo = (await AdquisicionesFlujoHu8.ObtenerAdministradoresCentralesAsync(
+                        _context, ct)).Where(id => id != usuario.Id && id != solicitud.UsuarioSolicitanteId)
+                        .Distinct().ToList();
+                    await CrearNotificacionAdquisicionesAsync(destinatariosRechazo,
+                        "Solicitud rechazada en Adquisiciones",
+                        $"La solicitud {solicitud.Folio} fue rechazada. Consulta el motivo y responsable en el expediente.",
+                        $"/ERP/Adquisiciones?openId={solicitud.Id}", usuario.Id);
+                }
+
                 await transaccion.CommitAsync(ct);
 
                 // =================================================
@@ -517,12 +530,8 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                     {
                         await NotificarCorreoHu8SeguroAsync(
                             solicitud.Id,
-                            new[]
-                            {
-                solicitud.UsuarioSolicitanteId
-                            },
-                            AdquisicionesFlujoHu8
-                                .EventoRechazoCentral,
+                            destinatariosRechazo.Append(solicitud.UsuarioSolicitanteId).Distinct(),
+                            AdquisicionesFlujoHu8.EventoRechazoCentral,
                             comentario
                         );
                     }

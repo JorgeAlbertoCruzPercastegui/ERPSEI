@@ -156,12 +156,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
 
                     aprobaciones.Count(
                         x =>
-                            x.Orden == 1 &&
-                            x.TipoAprobacion ==
-                                AdquisicionesFlujoHu8
-                                    .TipoRevisionInicial &&
-                            x.Estatus == "Aprobada" &&
-                            x.FechaRespuesta != null
+                            AdquisicionesFlujoHu8.EsRevisionInicialCumplida(x, solicitud.UsuarioSolicitanteId)
                     ) == 1 &&
 
                     aprobaciones.Count(
@@ -171,6 +166,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                                 AdquisicionesFlujoHu8
                                     .TipoAprobacionGerente &&
                             x.Estatus == "Aprobada" &&
+                            x.UsuarioAprobadorId != solicitud.UsuarioSolicitanteId &&
                             x.FechaRespuesta != null
                     ) == 1 &&
 
@@ -190,7 +186,7 @@ namespace ERPSEI.Areas.ERP.Pages.Adquisiciones
                         new
                         {
                             success = false,
-                            message = "La solicitud no cuenta con las tres autorizaciones requeridas."
+                            message = "La solicitud no cuenta con las etapas de autorización requeridas."
                         })
                     {
                         StatusCode = 409

@@ -51,7 +51,8 @@
                         acceso.EsSolicitante ||
                         acceso.EsGerenteAprobador ||
                         acceso.EsAprobadorPresupuestal ||
-                        acceso.PuedeGestionar
+                        acceso.PuedeGestionar ||
+                        (acceso.EsAgenteSeguimiento && acceso.AbacPuedeEditar)
                     ),
 
                 _ => false

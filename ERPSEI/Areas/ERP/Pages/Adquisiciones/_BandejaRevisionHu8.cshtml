@@ -303,7 +303,7 @@
 
                             @if (
                                 solicitud.EsRevisionInicial &&
-                                Model.AbacPuedeCrear
+                                Model.AbacPuedeCrear && solicitud.PuedeDecidir
                             )
                             {
                                 <button type="button"
@@ -331,24 +331,20 @@
                             }
 
                             <!-- IMPEDIR AUTOAPROBACIÓN CENTRAL -->
-                            @if (!solicitud.PuedeDecidir)
+                            @if (!solicitud.PuedeDecidir && !solicitud.PuedeRechazar)
                             {
                                 <div class="alert alert-warning small mb-0">
 
                                     <i class="bi bi-shield-lock me-1"></i>
 
-                                    No puedes realizar la revisión
-                                    de tu propia solicitud.
-
-                                    Otro administrador de Adquisiciones
-                                    deberá atenderla.
+                                    No tienes autorización para decidir en esta etapa.
 
                                 </div>
                             }
                             else
                             {
                                 <form method="post"
-                                      asp-page-handler="@(solicitud.EsRevisionInicial ? "RevisionInicialHu8" : "ValidacionFinalHu8")">
+                                      asp-page-handler="@(!solicitud.PuedeDecidir ? "RechazarRevisionHu8" : (solicitud.EsRevisionInicial ? "RevisionInicialHu8" : "ValidacionFinalHu8"))">
 
                                     <input type="hidden"
                                            name="solicitudId"
@@ -372,6 +368,7 @@
                                                   name="comentario"
                                                   rows="3"
                                                   maxlength="2000"
+                                                  required="@(!solicitud.PuedeDecidir)"
                                                   placeholder="Captura las observaciones de tu revisión"></textarea>
 
                                         <small class="text-muted">
@@ -385,7 +382,7 @@
 
                                     <div class="d-flex flex-wrap gap-2">
 
-                                        @if (solicitud.EsRevisionInicial)
+                                        @if (solicitud.PuedeDecidir && solicitud.EsRevisionInicial)
                                         {
                                             <button type="submit"
                                                     class="btn btn-primary">
@@ -396,7 +393,7 @@
 
                                             </button>
                                         }
-                                        else
+                                        else if (solicitud.PuedeDecidir)
                                         {
                                             <button type="submit"
                                                     class="btn btn-success">
@@ -408,15 +405,15 @@
                                             </button>
                                         }
 
-                                        <button type="submit"
-                                                asp-page-handler="RechazarRevisionHu8"
-                                                class="btn btn-outline-danger">
-
-                                            <i class="bi bi-x-circle me-1"></i>
-
-                                            Rechazar solicitud
-
-                                        </button>
+                                        @if (solicitud.PuedeRechazar)
+                                        {
+                                            <button type="submit"
+                                                    asp-page-handler="RechazarRevisionHu8"
+                                                    class="btn btn-outline-danger">
+                                                <i class="bi bi-x-circle me-1"></i>
+                                                Rechazar solicitud
+                                            </button>
+                                        }
 
                                     </div>
 

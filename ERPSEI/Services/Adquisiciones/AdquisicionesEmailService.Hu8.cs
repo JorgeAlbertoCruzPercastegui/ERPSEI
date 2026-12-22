@@ -114,6 +114,9 @@ namespace ERPSEI.Services.Adquisiciones
                         destinatario.Id
                     );
 
+            bool esAgenteSeguimiento = await AdquisicionesFlujoHu8.EsAgenteSeguimientoAsync(
+                _context, destinatario.Id);
+
             bool esJefeAsignado =
                 await _context.AdqAprobaciones
                     .AsNoTracking()
@@ -148,7 +151,7 @@ namespace ERPSEI.Services.Adquisiciones
                 case AdquisicionesFlujoHu8
                     .EventoEnvioInicial:
 
-                    if (!esAdministradorCentral ||
+                    if ((!esAdministradorCentral && !esAgenteSeguimiento) ||
                         esSolicitante ||
                         solicitud.EstatusId !=
                             AdquisicionesFlujoHu8
@@ -160,8 +163,9 @@ namespace ERPSEI.Services.Adquisiciones
                     titulo =
                         "Nueva solicitud de adquisición";
 
-                    mensaje =
-                        "Se ha recibido una nueva solicitud de adquisición que requiere tu revisión inicial antes de enviarse al jefe directo del solicitante.";
+                    mensaje = esAdministradorCentral
+                        ? "Se ha recibido una nueva solicitud de adquisición que requiere tu revisión inicial antes de enviarse al jefe directo del solicitante."
+                        : "Hay una nueva solicitud de adquisición disponible para seguimiento. La autorización inicial corresponde a Adquisiciones central.";
 
                     estado =
                         "Pendiente de revisión inicial";
@@ -174,6 +178,16 @@ namespace ERPSEI.Services.Adquisiciones
                 // =========================================
                 // 2. PRIMERA REVISIÓN COMPLETADA
                 // =========================================
+
+                case AdquisicionesFlujoHu8.EventoEnvioGerente:
+                    if (!esJefeAsignado || esSolicitante ||
+                        solicitud.EstatusId != AdquisicionesFlujoHu8.PendienteGerente)
+                        return;
+                    titulo = "Solicitud pendiente de autorización";
+                    mensaje = "Un colaborador de Adquisiciones requiere tu autorización como jefe directo.";
+                    estado = "Pendiente de autorización del jefe directo";
+                    colorEstado = "#B7791F";
+                    break;
 
                 case AdquisicionesFlujoHu8
                     .EventoRevisionInicial:
@@ -299,7 +313,7 @@ namespace ERPSEI.Services.Adquisiciones
                 case AdquisicionesFlujoHu8
                     .EventoRechazoCentral:
 
-                    if (!esSolicitante ||
+                    if ((!esSolicitante && !esAdministradorCentral) ||
                         solicitud.EstatusId !=
                             AdquisicionesFlujoHu8.Rechazada)
                     {
@@ -310,7 +324,9 @@ namespace ERPSEI.Services.Adquisiciones
                         "Solicitud rechazada por Adquisiciones";
 
                     mensaje =
-                        "Adquisiciones ha rechazado tu solicitud. Consulta las observaciones registradas en el expediente para conocer el motivo.";
+                        esSolicitante
+                        ? "Adquisiciones ha rechazado tu solicitud. Consulta las observaciones registradas en el expediente para conocer el motivo."
+                        : "Una solicitud fue rechazada por Adquisiciones. Consulta el motivo y el responsable en el expediente.";
 
                     estado =
                         "Rechazada";
